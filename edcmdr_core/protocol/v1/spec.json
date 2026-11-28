@@ -1,7 +1,9 @@
 {
   "protocol": 1,
-  "kinds": ["enroll", "verify-start", "verify-poll", "verify-finish", "prefs", "snapshot", "presence", "portrait", "squadron", "forget"],
-  "kinds_live": ["enroll", "verify-start", "verify-poll", "verify-finish", "prefs", "snapshot", "presence", "portrait", "squadron", "forget"],
+  "kinds": ["enroll", "verify-start", "verify-poll", "verify-finish", "prefs", "snapshot", "presence", "portrait", "squadron", "forget",
+                "events", "event-admin", "event-join", "event-sync"],
+  "kinds_live": ["enroll", "verify-start", "verify-poll", "verify-finish", "prefs", "snapshot", "presence", "portrait", "squadron", "forget",
+                "events", "event-admin", "event-join", "event-sync"],
   "categories": ["identity", "presence", "location", "ranks", "statistics", "fleet", "carriers", "engineering", "powerplay", "squadron", "portrait"],
   "snapshot_categories": ["identity", "location", "ranks", "statistics", "fleet", "carriers", "engineering", "powerplay", "squadron"],
   "always_shared": ["identity"],
@@ -48,6 +50,24 @@
   "carrier_types": ["FleetCarrier", "SquadronCarrier"],
   "carrier_docking": ["all", "squadron", "friends", "squadronfriends", "none"],
   "undelayed": ["portrait"],
+  "event_metrics": ["mined_tons", "bounty_value", "bond_value", "sold_tons", "sold_value", "construction_tons"],
+  "event_limits": {
+    "title_len": 64,
+    "note_len": 280,
+    "systems": 5,
+    "markets": 5,
+    "commodities": 10,
+    "places": 10,
+    "bands": 5,
+    "tiers": 5,
+    "max_days": 62,
+    "back_days": 14,
+    "settle_hours": 48,
+    "pool_max": 10000000000000,
+    "membership_days": 45,
+    "sync_days": 4,
+    "sync_gap_s": 1800
+  },
   "codes": {
     "json": 400, "envelope": 400, "key": 400, "fid": 400, "kind": 400, "body": 400,
     "signature": 401, "build": 401,
@@ -59,6 +79,11 @@
     "implausible": 422,
     "rate": 429,
     "not-implemented": 501,
-    "server": 500, "unconfigured": 503, "maintenance": 503
+    "server": 500, "unconfigured": 503, "maintenance": 503,
+    "not-member": 403,
+    "no-event": 404,
+    "invite": 403,
+    "unknown-system": 422,
+    "webhook": 422
   }
 }

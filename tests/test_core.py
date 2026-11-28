@@ -20,19 +20,19 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey 
 
 from edcmdr_core import keys, proto, spec  # noqa: E402
 from edcmdr_core.proto import Client, ProtoError  # noqa: E402
-from edcmdr_core.publisher import Publisher  # noqa: E402
+from edcmdr_core.publisher import Publisher, digest  # noqa: E402
 from edcmdr_core.settings import Settings  # noqa: E402
 from edcmdr_core.single import PublisherLock  # noqa: E402
 from edcmdr_core.state import EVENTS, Commander  # noqa: E402
 
 SERVER = Ed25519PrivateKey.generate()
 BUILD = Ed25519PrivateKey.generate()
-VECTORS = json.loads((ROOT / 'tests' / 'vectors.json').read_text())
+VECTORS = json.loads((ROOT / 'tests' / 'vectors.json').read_text(encoding='utf-8'))
 
 
 class TestSpec(unittest.TestCase):
     def test_matches_lock(self):
-        lock = json.loads((ROOT / 'protocol.lock').read_text())
+        lock = json.loads((ROOT / 'protocol.lock').read_text(encoding='utf-8'))
         self.assertEqual(spec.SHA256, lock['sha256'])
 
     def test_shareable_leaves_out_always_shared(self):
@@ -80,12 +80,12 @@ class TestSettings(unittest.TestCase):
     def test_host_keys_survive(self):
         p = TMP / 'shared.json'
         p.write_text(json.dumps({'journal_dirs': ['/x'], 'start_paused': True,
-                                 'commanders': {'F1': {'integrations': {'inara': {'enabled': True}}}}}))
+                                 'commanders': {'F1': {'integrations': {'inara': {'enabled': True}}}}}), encoding='utf-8')
         s = Settings(p)
         prefs = s.prefs('F1')
         prefs['share']['ranks'] = True
         s.set_prefs('F1', prefs)
-        d = json.loads(p.read_text())
+        d = json.loads(p.read_text(encoding='utf-8'))
         self.assertEqual(d['journal_dirs'], ['/x'])
         self.assertTrue(d['start_paused'])
         self.assertTrue(d['commanders']['F1']['integrations']['inara']['enabled'])
@@ -119,6 +119,17 @@ class TestSettings(unittest.TestCase):
         self.assertTrue(a.prefs('F1')['share']['fleet'], 'b merged before writing, so a keeps its change')
         self.assertEqual(a.commander('F1')['pub_id'], 'x')
 
+    def test_events_switch_defaults_on(self):
+        from edcmdr_core.settings import from_flat, to_flat
+        s = Settings(TMP / 'events.json')
+        self.assertTrue(s.prefs('F1')['events'], 'on unless switched off')
+        self.assertTrue(from_flat({})['events'])
+        p = s.prefs('F1')
+        p['events'] = False
+        s.set_prefs('F1', p)
+        self.assertFalse(s.prefs('F1')['events'])
+        self.assertEqual(to_flat(s.prefs('F1'))['SquadEvents'], False)
+
     def test_bad_delay_dropped(self):
         s = Settings(TMP / 'delay.json')
         s.set_prefs('F1', {'share': {'ranks': True}, 'delay': {'ranks': 7}})
@@ -128,6 +139,8 @@ class TestSettings(unittest.TestCase):
 class Fake(BaseHTTPRequestHandler):
     mode = 'ok'
     log: list = []
+    events: dict = {}
+    more: list = []
 
     def log_message(self, *a):
         pass
@@ -164,6 +177,10 @@ class Fake(BaseHTTPRequestHandler):
             return self._reply({'ok': False, 're': re_, 'code': 'claimed', 'message': 'held'}, 403)
         Fake.last = env
         Fake.log.append(env)
+        if env['kind'] == 'events':
+            return self._reply({'ok': True, 're': re_, 'verified': True, **Fake.events})
+        if env['kind'] == 'event-sync':
+            return self._reply({'ok': True, 're': re_, 'synced': True, 'more': Fake.more.pop(0) if Fake.more else False})
         self._reply({'ok': True, 'kind': env['kind'], 're': re_, 'pub_id': 'k7q2m9xd4a',
                      'accepted': list(env['body'].get('categories', {}))})
 
@@ -183,6 +200,8 @@ class Served(unittest.TestCase):
     def setUp(self):
         Fake.mode = 'ok'
         Fake.log = []
+        Fake.events = {}
+        Fake.more = []
 
     def client(self, name='TestHost'):
         return Client(name, '20261127', BUILD, self.base)
@@ -359,6 +378,56 @@ class TestPublisher(Served):
         h._squadron_refresh('F9', r, keys.commander_key('F9'), time.time())
         self.assertEqual(Fake.log[-1]['body'], {'access_token': 'host-token', 'refresh': True})
 
+    def squad_host(self, token='host-token'):
+        h = self.host()
+        h.frontier_token = lambda fid: token
+        r = h._rt('F9')
+        r.enrolled, r.verified = True, True
+        r.prefs_sent = digest(h.settings.prefs('F9'))
+        return h, r
+
+    def test_events_read_and_journal_synced(self):
+        h, r = self.squad_host()
+        Fake.events = {'member_of': 4242, 'taking_part': True, 'sync': True, 'events': [{'id': 'e1', 'title': 'Rush'}]}
+        Fake.more = [True, False]
+        h.tick()
+        self.assertEqual(self.kinds()[-2:], ['events', 'event-sync'])
+        self.assertEqual(Fake.log[-1]['body'], {'access_token': 'host-token'})
+        self.assertTrue(r.sync_more)
+        r.sync_next = 0
+        h.tick()
+        self.assertEqual(self.kinds()[-2:], ['event-sync', 'events'], 'read again once the journal is done')
+        self.assertEqual(h.events_of('F9')['events'][0]['title'], 'Rush')
+        self.assertEqual(h.snapshot()['commanders'][0]['events']['member_of'], 4242)
+        n = len(Fake.log)
+        h.tick()
+        self.assertEqual(len(Fake.log), n, 'paced')
+
+    def test_no_token_no_sync(self):
+        h, r = self.squad_host(token=None)
+        Fake.events = {'sync': True, 'events': []}
+        h.tick()
+        self.assertNotIn('event-sync', self.kinds())
+        self.assertIn('Sign in to Frontier', h.snapshot()['commanders'][0]['events_note'])
+
+    def test_switched_off_reads_nothing(self):
+        h, r = self.squad_host()
+        p = h.settings.prefs('F9')
+        p['events'] = False
+        h.settings.set_prefs('F9', p)
+        r.prefs_sent = digest(p)
+        Fake.events = {'sync': True, 'events': []}
+        h.tick()
+        self.assertFalse({'events', 'event-sync'} & set(self.kinds()))
+
+    def test_leader_and_invite_calls(self):
+        h, r = self.squad_host()
+        h.event_admin('F9', 'invite', id='e1', kind='general')
+        self.assertEqual(Fake.log[-1]['kind'], 'event-admin')
+        self.assertEqual(Fake.log[-1]['body'], {'action': 'invite', 'id': 'e1', 'kind': 'general'})
+        h.event_join('F9', 'ABCD-EFGH-JKLM')
+        self.assertEqual((Fake.log[-1]['kind'], Fake.log[-1]['body']), ('event-join', {'code': 'ABCD-EFGH-JKLM'}))
+
     def test_maintenance_backoff(self):
         h = self.host()
         now = time.time()
@@ -372,7 +441,7 @@ def replay(paths):
     cm = {}
     for f in sorted(paths):
         fid = None
-        for line in f.read_text().splitlines():
+        for line in f.read_text(encoding='utf-8').splitlines():
             ev = json.loads(line)
             if ev['event'] in ('Commander', 'NewCommander'):
                 fid = ev['FID']
@@ -402,7 +471,7 @@ class TestState(unittest.TestCase):
         again = replay([*(ROOT / 'tests' / 'journals').glob('Journal.*.log')])
         newest = sorted((ROOT / 'tests' / 'journals').glob('Journal.*.log'))[-1]
         fid = None
-        for line in newest.read_text().splitlines():
+        for line in newest.read_text(encoding='utf-8').splitlines():
             ev = json.loads(line)
             if ev['event'] in ('Commander', 'NewCommander'):
                 fid = ev['FID']

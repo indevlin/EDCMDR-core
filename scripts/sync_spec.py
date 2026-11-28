@@ -15,7 +15,7 @@ LOCK = ROOT / 'protocol.lock'
 
 
 def main() -> int:
-    lock = json.loads(LOCK.read_text())
+    lock = json.loads(LOCK.read_text(encoding='utf-8'))
     dest = ROOT / lock['path']
     if sys.argv[1:] == ['--check']:
         have = hashlib.sha256(dest.read_bytes()).hexdigest()
@@ -28,7 +28,7 @@ def main() -> int:
     json.loads(src.read_bytes())
     shutil.copy2(src, dest)
     lock['sha256'] = hashlib.sha256(dest.read_bytes()).hexdigest()
-    LOCK.write_text(json.dumps(lock, indent=2) + '\n')
+    LOCK.write_text(json.dumps(lock, indent=2) + '\n', encoding='utf-8')
     print(f'{src} -> {lock["path"]} ({lock["sha256"]})')
     return 0
 

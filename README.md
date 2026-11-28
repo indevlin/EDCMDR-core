@@ -40,8 +40,14 @@ host = MyHost(Settings(), client)
 host.start()
 ```
 
-Optional hooks: `frontier_token(fid)` (a kept Frontier sign-in, for squadron refresh), `on_verified()`,
-`on_state()`, `on_shutdown()`, `update_available()`.
+Optional hooks: `frontier_token(fid)` (a kept Frontier sign-in, for squadron refresh and Squad Goals),
+`on_verified()`, `on_state()`, `on_shutdown()`, `update_available()`.
+
+Squad Goals run by themselves for a verified commander whose `events` pref is on (the default): the
+engine reads their events every 15 minutes and, while one is open, has the server read Frontier's
+journal with `frontier_token(fid)`. A UI reads `events_of(fid)` (also in `snapshot()` as `events`,
+with `events_note` when the player must sign in to Frontier), and calls `refresh_events()`,
+`event_admin(fid, action, **body)`, `event_join(fid, code)` and `sync_events_now(fid)`.
 
 Pushes are refused by the server unless signed with a build key it lists. Release builds embed theirs
 and pass it to `load_build_key()`; source runs read `$EDCMDR_BUILD_KEY` or `~/.config/edcmdr/build.key`.
@@ -74,6 +80,9 @@ The server repository is the source of the spec.
 ```sh
 python3 tests/test_core.py
 ```
+
+CI runs them as `python -X warn_default_encoding -W error::EncodingWarning -m unittest --durations 10
+tests/test_core.py`, so a file opened without `encoding='utf-8'` fails on Linux too, not only on Windows.
 
 ## Licence
 
