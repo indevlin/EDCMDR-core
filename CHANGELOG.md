@@ -20,7 +20,8 @@ Last updated: 20261128
 
 ### Fixed
 - Windows: every text file is read and written as UTF-8 (settings, keys, the ship-name table, the test vectors), not in the Windows code page. The tests stopped before running on Windows.
-- CI runs the tests with Python's encoding warning as an error on every OS, and lists the slowest tests.
+- Windows: a change to the shared settings file saved within one tick of the clock after the last (about 15 ms, as when EDLD and the client save together) went unseen by the other program until its next change; the file is now told apart by its identity and size as well as its time.
+- CI runs the tests with Python's encoding warning as an error on every OS, and lists the slowest tests. The tests' local servers skip the reverse lookup of 127.0.0.1 that took over half a minute on macOS.
 
 ## Released in 20261127
 

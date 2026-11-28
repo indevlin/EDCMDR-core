@@ -76,13 +76,16 @@ class Settings:
         self.path = path or paths.config_dir() / 'settings.json'
         self.lock = threading.RLock()
         self.data: dict = {'commanders': {}}
-        self._mtime: int | None = None
+        self._mtime: tuple | None = None
         self._checked = 0.0
         self._load()
 
-    def _stamp(self) -> int | None:
+    def _stamp(self) -> tuple | None:
+        """Which version of the file is on disk. Every save replaces the file, so its identity changes even when
+        two saves fall in one tick of the clock (about 15 ms on Windows, where the time alone would match)."""
         try:
-            return self.path.stat().st_mtime_ns
+            st = self.path.stat()
+            return st.st_ino, st.st_size, st.st_mtime_ns
         except OSError:
             return None
 

@@ -8,6 +8,7 @@ import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import socketserver
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -110,7 +111,6 @@ class TestSettings(unittest.TestCase):
         a._checked = b._checked = -10.0
         p = a.prefs('F1')
         p['share']['fleet'] = True
-        time.sleep(0.01)
         a.set_prefs('F1', p)
         b._checked = -10.0
         self.assertTrue(b.prefs('F1')['share']['fleet'], 'the other instance re-reads a changed file')
@@ -118,6 +118,18 @@ class TestSettings(unittest.TestCase):
         a._checked = -10.0
         self.assertTrue(a.prefs('F1')['share']['fleet'], 'b merged before writing, so a keeps its change')
         self.assertEqual(a.commander('F1')['pub_id'], 'x')
+
+    def test_two_saves_in_one_clock_tick(self):
+        """Windows can stamp two quick saves with the same time; the other instance must still see the second."""
+        a, b = Settings(TMP / 'tick.json'), Settings(TMP / 'tick.json')
+        b.set_commander('F1', pub_id='one')
+        a._checked = -10.0
+        self.assertEqual(a.commander('F1')['pub_id'], 'one')
+        t = os.stat(TMP / 'tick.json').st_mtime_ns
+        b.set_commander('F1', pub_id='two')
+        os.utime(TMP / 'tick.json', ns=(t, t))          # the same time as the save before
+        a._checked = -10.0
+        self.assertEqual(a.commander('F1')['pub_id'], 'two')
 
     def test_events_switch_defaults_on(self):
         from edcmdr_core.settings import from_flat, to_flat
@@ -185,10 +197,18 @@ class Fake(BaseHTTPRequestHandler):
                      'accepted': list(env['body'].get('categories', {}))})
 
 
+class LocalServer(ThreadingHTTPServer):
+    """No reverse lookup of 127.0.0.1 on start (HTTPServer.server_bind's getfqdn), which hangs for seconds on macOS."""
+
+    def server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = '127.0.0.1', self.server_address[1]
+
+
 class Served(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.httpd = ThreadingHTTPServer(('127.0.0.1', 0), Fake)
+        cls.httpd = LocalServer(('127.0.0.1', 0), Fake)
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
         os.environ['EDCMDR_DEV_SERVER_KEY'] = keys.b64u(keys.raw_pub(SERVER))
         cls.base = f'http://127.0.0.1:{cls.httpd.server_port}'
