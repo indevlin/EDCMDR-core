@@ -47,7 +47,7 @@ One sign-in: when `frontier_token(fid)` gives a token, an enrolled commander who
 verified with it automatically (`auto_verify`), and `verify_with_token(fid)` does the same on request.
 The browser verification (`verify_start`) is only for hosts without a Frontier sign-in of their own.
 
-Squad Goals run by themselves for a verified commander whose `events` pref is on (the default): the
+Squad Goals (beta, still being tested; its calls may change while it is) run by themselves for a verified commander whose `events` pref is on (the default): the
 engine reads their events every 15 minutes and, while one is open, has the server read Frontier's
 journal with `frontier_token(fid)`. A UI reads `events_of(fid)` (also in `snapshot()` as `events`,
 with `events_note` when the player must sign in to Frontier), and calls `refresh_events()`,
