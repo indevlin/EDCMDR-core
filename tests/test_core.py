@@ -23,6 +23,7 @@ from edcmdr_core.proto import Client, ProtoError  # noqa: E402
 from edcmdr_core.publisher import Publisher  # noqa: E402
 from edcmdr_core.settings import Settings  # noqa: E402
 from edcmdr_core.single import PublisherLock  # noqa: E402
+from edcmdr_core.state import EVENTS, Commander  # noqa: E402
 
 SERVER = Ed25519PrivateKey.generate()
 BUILD = Ed25519PrivateKey.generate()
@@ -89,6 +90,34 @@ class TestSettings(unittest.TestCase):
         self.assertTrue(d['start_paused'])
         self.assertTrue(d['commanders']['F1']['integrations']['inara']['enabled'])
         self.assertTrue(Settings(p).prefs('F1')['share']['ranks'])
+
+    def test_flat_round_trip(self):
+        from edcmdr_core.settings import from_flat, to_flat
+        flat = to_flat(Settings(TMP / 'flat.json').prefs('F1'))
+        flat.update(Share_statistics=True, Delay_statistics=86400, Share_presence=True, Wealth=True,
+                    Delay_portrait=3600, Delay_ranks=7)
+        p = from_flat(flat)
+        self.assertTrue(p['presence'] and p['share']['presence'], 'presence is a section and a flag')
+        self.assertTrue(p['wealth'])
+        self.assertEqual(p['delay']['portrait'], 0, 'portraits are never delayed')
+        self.assertEqual(p['delay']['ranks'], 0, 'unknown delay becomes none')
+        self.assertEqual(to_flat(p), to_flat(from_flat(to_flat(p))))
+        flat['Share_statistics'] = False
+        self.assertFalse(from_flat(flat)['wealth'], 'net worth needs statistics')
+
+    def test_sees_another_hosts_change(self):
+        a, b = Settings(TMP / 'two.json'), Settings(TMP / 'two.json')
+        a._checked = b._checked = -10.0
+        p = a.prefs('F1')
+        p['share']['fleet'] = True
+        time.sleep(0.01)
+        a.set_prefs('F1', p)
+        b._checked = -10.0
+        self.assertTrue(b.prefs('F1')['share']['fleet'], 'the other instance re-reads a changed file')
+        b.set_commander('F1', pub_id='x')
+        a._checked = -10.0
+        self.assertTrue(a.prefs('F1')['share']['fleet'], 'b merged before writing, so a keeps its change')
+        self.assertEqual(a.commander('F1')['pub_id'], 'x')
 
     def test_bad_delay_dropped(self):
         s = Settings(TMP / 'delay.json')
@@ -336,6 +365,69 @@ class TestPublisher(Served):
         h._fail(ProtoError('maintenance', 'Back soon', 503, {'retry_after': 300}))
         self.assertTrue(h.status.startswith('Server maintenance; retrying in '))
         self.assertTrue(now + 305 <= h.backoff <= now + 361)
+
+
+def replay(paths):
+    """Events from journal files in order, routed by each file's Commander, as a host would feed them."""
+    cm = {}
+    for f in sorted(paths):
+        fid = None
+        for line in f.read_text().splitlines():
+            ev = json.loads(line)
+            if ev['event'] in ('Commander', 'NewCommander'):
+                fid = ev['FID']
+            if fid and ev['event'] in EVENTS:
+                cm.setdefault(fid, Commander(fid)).handle(ev)
+    return cm
+
+
+class TestState(unittest.TestCase):
+    def setUp(self):
+        self.cm = replay((ROOT / 'tests' / 'journals').glob('Journal.*.log'))
+
+    def test_commanders_routed(self):
+        self.assertEqual(sorted(self.cm), ['F1000001', 'F1000002'])
+
+    def test_categories(self):
+        cats = self.cm['F1000001'].categories()
+        self.assertEqual(cats['identity'], {'name': 'ALPHA ONE'})
+        self.assertEqual(cats['squadron']['rank_name'], 'Executive Director')
+        self.assertEqual(cats['powerplay']['merits'], 1202899)
+        ships = {s['id']: s for s in cats['fleet']['ships']}
+        self.assertEqual(set(ships), {0, 3, 5}, 'taxi excluded')
+        self.assertEqual(ships[0]['type_name'], 'Mandalay')
+
+    def test_replaying_again_changes_nothing(self):
+        """A host whose own startup replay repeats events already fed must end in the same state."""
+        again = replay([*(ROOT / 'tests' / 'journals').glob('Journal.*.log')])
+        newest = sorted((ROOT / 'tests' / 'journals').glob('Journal.*.log'))[-1]
+        fid = None
+        for line in newest.read_text().splitlines():
+            ev = json.loads(line)
+            if ev['event'] in ('Commander', 'NewCommander'):
+                fid = ev['FID']
+            if fid and ev['event'] in EVENTS:
+                again[fid].handle(ev)
+        for fid in self.cm:
+            self.assertEqual(again[fid].categories(), self.cm[fid].categories(), fid)
+
+    def test_extra_keys_ignored(self):
+        c = Commander('F1')
+        c.handle({'timestamp': '2026-11-20T10:00:00Z', 'event': 'Commander', 'FID': 'F1', 'Name': 'X',
+                  '_logtime': object()})
+        self.assertEqual(c.categories()['identity'], {'name': 'X'})
+
+
+class TestFrontier(unittest.TestCase):
+    def test_reminders(self):
+        from edcmdr_core.frontier import DAY, signin_notice
+        now = 1_800_000_000
+        self.assertIsNone(signin_notice(now - 10 * DAY, None, now))
+        self.assertIn('about 4 days', signin_notice(now - 26 * DAY, None, now))
+        self.assertIn('in 1 day', signin_notice(now - 28.5 * DAY, None, now))
+        self.assertIn('today', signin_notice(now - 31 * DAY, None, now))
+        self.assertIn('has ended', signin_notice(None, now - DAY, now))
+        self.assertIsNone(signin_notice(None, None, now), 'an older sign-in with no date: nothing to say yet')
 
 
 class TestLock(unittest.TestCase):

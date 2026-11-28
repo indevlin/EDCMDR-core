@@ -1,3 +1,4 @@
 edcmdr_core/protocol/v1/spec.json -text
 protocol.lock -text
 tests/vectors.json -text
+tests/journals/*.log -text
