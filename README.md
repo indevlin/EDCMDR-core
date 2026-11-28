@@ -5,7 +5,10 @@ The part of publishing to [ED Commanders](https://edcmdr.com) that every host sh
 - `spec` — the protocol spec, bundled as package data and pinned by `protocol.lock`
 - `keys` — commander keys (one per FID), the build key, the server keys replies are signed with
 - `proto` — signed pushes to `/api/v1/ingest`, `hello`, signed-reply checks, Frontier token exchange
-- `settings` — `settings.json` in the EDCMDR config directory: sharing switches and delays per commander
+- `settings` — `settings.json` in the EDCMDR config directory: sharing switches and delays per commander,
+  re-read when another host changes it; `to_flat()` / `from_flat()` for a host's own config
+- `state` — journal events → categories; the host feeds it events, it reads no files
+- `frontier` — when to remind a player about their Frontier sign-in
 - `single` — one publisher per computer
 - `publisher` — enroll, prefs, verification, debounced snapshots, presence, squadron refresh, backoff
 
@@ -49,9 +52,9 @@ Pinned by tag in the host's `requirements.txt`:
 
     edcmdr-core @ git+https://github.com/indevlin/EDCMDR-core@20261127
 
-Working on both at once:
+Working on both at once (compat mode, so PyInstaller builds of the host still find it):
 
-    pip install -e ../EDCMDR-core
+    pip install -e ../EDCMDR-core --config-settings editable_mode=compat
 
 PyInstaller picks up the bundled hook through the `pyinstaller40` entry point, so the spec travels
 with any frozen host.

@@ -1,8 +1,18 @@
 # EDCMDR-core CHANGELOG
 
-Last updated: 20261127
+Last updated: 20261128
 
 ---
+
+## Released in 20261128
+
+### Added
+- `edcmdr_core.state`: journal events → the categories ED Commanders accepts, with the ship-name table. It reads no files: each host feeds it events in journal order from its own reader. Feeding an event twice leaves the state as it was.
+- `settings.to_flat()` / `from_flat()` and `LABELS`: sharing as flat keys for a host's own config, with the rules every host applies (presence is a section and a flag, net worth needs statistics, portraits are never delayed).
+- `edcmdr_core.frontier`: when to remind a player about their Frontier sign-in (5 days before its 30, and once it has ended).
+
+### Changed
+- `Settings` re-reads `settings.json` when another host changed it: reads look at most once a second, writes always merge first.
 
 ## Released in 20261127
 

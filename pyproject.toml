@@ -21,4 +21,4 @@ packages = ["edcmdr_core", "edcmdr_core.__pyinstaller"]
 version = {file = "version"}
 
 [tool.setuptools.package-data]
-edcmdr_core = ["protocol/v1/spec.json"]
+edcmdr_core = ["protocol/v1/spec.json", "data/ships.json"]
