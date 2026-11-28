@@ -11,7 +11,7 @@ from importlib import resources
 
 from .spec import SPEC
 
-SHIP_NAMES: dict[str, str] = json.loads(resources.files(__package__).joinpath('data', 'ships.json').read_text())
+SHIP_NAMES: dict[str, str] = json.loads(resources.files(__package__).joinpath('data', 'ships.json').read_text(encoding='utf-8'))
 STAT_SECTIONS = set(SPEC['statistics_sections'])
 RANK_KEYS = SPEC['rank_keys']
 REP_KEYS = SPEC['reputation_keys']

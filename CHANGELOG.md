@@ -7,12 +7,19 @@ Last updated: 20261128
 ## Released in 20261128
 
 ### Added
+- Squad Goals in the publisher. For a verified commander taking part, the engine reads their events every 15 minutes and, while an event is open or settling and the host gives a Frontier token, has the server read Frontier's journal (`event-sync`), a few days per request, at the server's pace. `events_of()`, `refresh_events()`, `event_admin()`, `event_join()` and `sync_events_now()` for a host's UI; `snapshot()` carries each commander's `events` and an `events_note` when the player must sign in to Frontier.
+- The `events` pref, "Take part in my squadron's events", on unless switched off; `SquadEvents` in `to_flat()` / `from_flat()`, its label in `LABELS` and its explanation in `EVENTS_HELP`.
 - `edcmdr_core.state`: journal events → the categories ED Commanders accepts, with the ship-name table. It reads no files: each host feeds it events in journal order from its own reader. Feeding an event twice leaves the state as it was.
 - `settings.to_flat()` / `from_flat()` and `LABELS`: sharing as flat keys for a host's own config, with the rules every host applies (presence is a section and a flag, net worth needs statistics, portraits are never delayed).
 - `edcmdr_core.frontier`: when to remind a player about their Frontier sign-in (5 days before its 30, and once it has ended).
 
 ### Changed
+- Protocol spec synced from the server: kinds `events`, `event-admin`, `event-join`, `event-sync`, `event_metrics`, `event_limits` and the new refusal codes.
 - `Settings` re-reads `settings.json` when another host changed it: reads look at most once a second, writes always merge first.
+
+### Fixed
+- Windows: every text file is read and written as UTF-8 (settings, keys, the ship-name table, the test vectors), not in the Windows code page. The tests stopped before running on Windows.
+- CI runs the tests with Python's encoding warning as an error on every OS, and lists the slowest tests.
 
 ## Released in 20261127
 

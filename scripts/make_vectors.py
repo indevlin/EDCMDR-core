@@ -31,7 +31,7 @@ def main() -> int:
         raw = proto.envelope(k, c['fid'], c['kind'], c['body'], ts, seq, 'EDCMDR-vectors', '20261127', 'linux')
         out['cases'].append({**c, 'ts': ts, 'seq': seq, 'raw': raw.decode(), 're': proto.reply_ref(raw),
                              'sig': keys.b64u(k.sign(raw)), 'build_sig': keys.b64u(b.sign(raw))})
-    (ROOT / 'tests' / 'vectors.json').write_text(json.dumps(out, indent=2, ensure_ascii=False) + '\n')
+    (ROOT / 'tests' / 'vectors.json').write_text(json.dumps(out, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
     print(f'{len(CASES)} vectors')
     return 0
 

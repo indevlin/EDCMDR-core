@@ -42,4 +42,5 @@ jobs:
           python-version: '3.12'
       - run: python scripts/sync_spec.py --check
       - run: python -m pip install .
-      - run: python tests/test_core.py
+      # A text read or write without an encoding fails here on every OS, not only on Windows (cp1252).
+      - run: python -X warn_default_encoding -W error::EncodingWarning -m unittest --durations 10 tests/test_core.py

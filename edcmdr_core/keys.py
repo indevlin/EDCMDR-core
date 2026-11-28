@@ -51,10 +51,10 @@ def commander_key(fid: str) -> Ed25519PrivateKey:
     """Load or create this commander's key; stored as the 32-byte seed, mode 0600."""
     f = _key_dir() / f'{fid}.key'
     if f.exists():
-        return Ed25519PrivateKey.from_private_bytes(unb64u(f.read_text().strip()))
+        return Ed25519PrivateKey.from_private_bytes(unb64u(f.read_text(encoding='utf-8').strip()))
     k = Ed25519PrivateKey.generate()
     fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, 'w') as fh:
+    with os.fdopen(fd, 'w', encoding='utf-8') as fh:
         fh.write(b64u(k.private_bytes_raw()) + '\n')
     return k
 
@@ -74,7 +74,7 @@ def load_build_key(embedded: str | None = None) -> Ed25519PrivateKey | None:
         return from_secret(env)
     f = Path.home() / '.config' / 'edcmdr' / 'build.key'
     if f.exists():
-        return from_secret(f.read_text())
+        return from_secret(f.read_text(encoding='utf-8'))
     return None
 
 

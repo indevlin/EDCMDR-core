@@ -23,22 +23,31 @@ LABELS = {
     'carriers': 'Fleet carrier and squadron carrier',
     'engineering': 'Engineers', 'powerplay': 'Powerplay', 'squadron': 'Squadron and rank',
     'portrait': 'Codex portrait', 'presence': 'Show when I am in game',
+    'events': "Take part in my squadron's events",
 }
+
+#: What the events switch means, for a host's Sharing page.
+EVENTS_HELP = ("Your squadron's leader can run Squad Goals: mining, bounty, combat bond, trade or construction "
+               "events. Taking part, ED Commanders reads your journal from Frontier for each event's days, using "
+               "your Frontier sign-in, and counts only what Frontier confirms. Standings are shown only to your "
+               "squadron and invited commanders, never on the website. Off, you count in no event.")
 
 
 def default_prefs() -> dict:
     return {'share': {c: False for c in SHAREABLE}, 'delay': {c: 0 for c in SHAREABLE},
-            **{k: False for k in FLAGS}}
+            **{k: False for k in FLAGS}, 'events': True}
 
 
 def to_flat(prefs: dict) -> dict:
-    """Prefs as flat keys for a host's own config: Share_<section>, Delay_<section>, Wealth, NameHistory."""
+    """Prefs as flat keys for a host's own config: Share_<section>, Delay_<section>, Wealth, NameHistory,
+    SquadEvents."""
     out = {}
     for c in SHAREABLE:
         out[f'Share_{c}'] = bool(prefs['presence'] if c == 'presence' else prefs['share'].get(c, False))
         out[f'Delay_{c}'] = 0 if c in UNDELAYED else int(prefs['delay'].get(c, 0))
     out['Wealth'] = bool(prefs.get('wealth'))
     out['NameHistory'] = bool(prefs.get('name_history'))
+    out['SquadEvents'] = bool(prefs.get('events', True))
     return out
 
 
@@ -58,6 +67,7 @@ def from_flat(flat: dict) -> dict:
         p['delay'][c] = 0 if c in UNDELAYED or d not in DELAYS else d
     p['wealth'] = bool(flat.get('Wealth', False)) and p['share'].get('statistics', False)
     p['name_history'] = bool(flat.get('NameHistory', False))
+    p['events'] = bool(flat.get('SquadEvents', True))
     return p
 
 
@@ -81,7 +91,7 @@ class Settings:
         if stamp is None:
             return
         try:
-            got = json.loads(self.path.read_text())
+            got = json.loads(self.path.read_text(encoding='utf-8'))
         except (OSError, ValueError):
             return
         if isinstance(got, dict):
@@ -106,7 +116,7 @@ class Settings:
     def save(self) -> None:
         with self.lock:
             tmp = self.path.with_suffix('.tmp')
-            tmp.write_text(json.dumps(self.data, indent=2))
+            tmp.write_text(json.dumps(self.data, indent=2), encoding='utf-8')
             if os.name != 'nt':
                 os.chmod(tmp, 0o600)
             os.replace(tmp, self.path)
@@ -122,6 +132,7 @@ class Settings:
                                if k in p['delay'] and int(v) in DELAYS})
             for k in FLAGS:
                 p[k] = bool(stored.get(k, False))
+            p['events'] = bool(stored.get('events', True))
             return p
 
     def set_prefs(self, fid: str, prefs: dict) -> None:
