@@ -1,0 +1,72 @@
+{
+  "seed": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+  "build_seed": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+  "key": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+  "build_id": "JPbtasv-EAnAMNfKVnwzyk",
+  "cases": [
+    {
+      "kind": "enroll",
+      "fid": "F1234567",
+      "body": {
+        "name": "MERRICK CALBRUIN"
+      },
+      "ts": 1795593600,
+      "seq": 1795593600000,
+      "raw": "{\"v\":1,\"kind\":\"enroll\",\"key\":\"A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg\",\"fid\":\"F1234567\",\"ts\":1795593600,\"seq\":1795593600000,\"client\":{\"name\":\"EDCMDR-vectors\",\"version\":\"20261127\",\"os\":\"linux\"},\"body\":{\"name\":\"MERRICK CALBRUIN\"}}",
+      "re": "bIVem5XWbEnfLm2krBkLBn",
+      "sig": "7t80jgWwEPHAK4f_wuRAgZUCB-KnIzWXDWQycQhU4DzYOkTXZnpX1pt1xzU1AiNdEDeZ-gUT8nqormzrhDEoBA",
+      "build_sig": "gjz0_SkQxr7Z7GgN0RDp-Ao2ZNwZBjfXxdXG1YEEV6pOMGkurHfjYL_zLuO86qQ4k1nW7fjITLmmle6UOEf-AQ"
+    },
+    {
+      "kind": "prefs",
+      "fid": "F1234567",
+      "body": {
+        "share": {
+          "ranks": true
+        },
+        "delay": {
+          "ranks": 3600
+        }
+      },
+      "ts": 1795593601,
+      "seq": 1795593600001,
+      "raw": "{\"v\":1,\"kind\":\"prefs\",\"key\":\"A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg\",\"fid\":\"F1234567\",\"ts\":1795593601,\"seq\":1795593600001,\"client\":{\"name\":\"EDCMDR-vectors\",\"version\":\"20261127\",\"os\":\"linux\"},\"body\":{\"share\":{\"ranks\":true},\"delay\":{\"ranks\":3600}}}",
+      "re": "xaBe-rh_puIKXVYZZwxpZv",
+      "sig": "EZftx4WIQNIX7GRuisakjfmXN5f-6c2jzr4U7IR1ye7OlXgIde1EttmQz8HXv8Vy6tNnZKpbQG_NZ_O2SPE8DA",
+      "build_sig": "BUJv2WXS_WuPC476qkV2R4Mh0NIpNkoY-hjhwPnOJeTV_wxp40NHjzFdcwzwoTR_y1rJr6ItHjl_OYSJtzoDDw"
+    },
+    {
+      "kind": "snapshot",
+      "fid": "F1234567",
+      "body": {
+        "categories": {
+          "ranks": {
+            "ranks": {
+              "Combat": 7
+            }
+          }
+        }
+      },
+      "ts": 1795593602,
+      "seq": 1795593600002,
+      "raw": "{\"v\":1,\"kind\":\"snapshot\",\"key\":\"A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg\",\"fid\":\"F1234567\",\"ts\":1795593602,\"seq\":1795593600002,\"client\":{\"name\":\"EDCMDR-vectors\",\"version\":\"20261127\",\"os\":\"linux\"},\"body\":{\"categories\":{\"ranks\":{\"ranks\":{\"Combat\":7}}}}}",
+      "re": "Q-5fHCanzXtTS3fImYNuSS",
+      "sig": "joiEMx8tie997Fy-hALhM0mLNdRG4WgLVbqEKuPRoauMPDqRu5XJoj73MtUA87X_rmwH-TsHO3TxsFyPvGC7Cw",
+      "build_sig": "zoDhYIuVf79a5QSW3P997qMAwI2LS6zunv70S5OzFAtK7uGa8CjkhYciBNFXRy-15w22GEViuUzQFBbX6H8-Cg"
+    },
+    {
+      "kind": "squadron",
+      "fid": "F1234567",
+      "body": {
+        "squadron_id": 110393,
+        "tagline": "Ôre & “quotes”"
+      },
+      "ts": 1795593603,
+      "seq": 1795593600003,
+      "raw": "{\"v\":1,\"kind\":\"squadron\",\"key\":\"A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg\",\"fid\":\"F1234567\",\"ts\":1795593603,\"seq\":1795593600003,\"client\":{\"name\":\"EDCMDR-vectors\",\"version\":\"20261127\",\"os\":\"linux\"},\"body\":{\"squadron_id\":110393,\"tagline\":\"Ôre & “quotes”\"}}",
+      "re": "UK7WkXJSWmEL6sRR3tdeIl",
+      "sig": "aoLwJyxNlQtPOGY7vN_rmsE8Esg6xInQycDOHu7w4bxX2sgeDJrJpxzfOiR5I_SfzE0iX73LyXMnWNf1nTJABQ",
+      "build_sig": "FvnocCCd24L0hODIZFOk2MTY1MoVcSpORt9fpvtVaRT46H96VH886qExJ2Ec8hmN7WIvlVjr2yoaEB6T1f3KDQ"
+    }
+  ]
+}

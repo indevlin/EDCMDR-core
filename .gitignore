@@ -1,0 +1,30 @@
+# EDCMDR-core — .gitignore
+
+*.key
+*.pem
+.env
+.env.*
+
+build/
+dist/
+*.egg-info/
+.eggs/
+*.whl
+
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+.idea/
+.vscode/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# Protocol pin; overrides a global *.lock ignore
+!protocol.lock

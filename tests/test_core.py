@@ -1,0 +1,353 @@
+"""edcmdr_core: spec, envelope vectors, signed replies, settings and the publisher, against a fake server."""
+import hashlib
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+TMP = Path(tempfile.mkdtemp(prefix='edcmdr-core-test-'))
+os.environ['EDCMDR_HOME'] = str(TMP / 'home')
+os.environ.pop('EDCMDR_BUILD_KEY', None)
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
+
+from edcmdr_core import keys, proto, spec  # noqa: E402
+from edcmdr_core.proto import Client, ProtoError  # noqa: E402
+from edcmdr_core.publisher import Publisher  # noqa: E402
+from edcmdr_core.settings import Settings  # noqa: E402
+from edcmdr_core.single import PublisherLock  # noqa: E402
+
+SERVER = Ed25519PrivateKey.generate()
+BUILD = Ed25519PrivateKey.generate()
+VECTORS = json.loads((ROOT / 'tests' / 'vectors.json').read_text())
+
+
+class TestSpec(unittest.TestCase):
+    def test_matches_lock(self):
+        lock = json.loads((ROOT / 'protocol.lock').read_text())
+        self.assertEqual(spec.SHA256, lock['sha256'])
+
+    def test_shareable_leaves_out_always_shared(self):
+        self.assertNotIn('identity', spec.SHAREABLE)
+        self.assertIn('fleet', spec.SHAREABLE)
+
+
+class TestVectors(unittest.TestCase):
+    def test_envelope_bytes_and_signatures(self):
+        k = Ed25519PrivateKey.from_private_bytes(keys.unb64u(VECTORS['seed']))
+        b = keys.from_secret(VECTORS['build_seed'])
+        self.assertEqual(keys.b64u(keys.raw_pub(k)), VECTORS['key'])
+        self.assertEqual(keys.key_id(keys.raw_pub(b)), VECTORS['build_id'])
+        for c in VECTORS['cases']:
+            raw = proto.envelope(k, c['fid'], c['kind'], c['body'], c['ts'], c['seq'],
+                                 'EDCMDR-vectors', '20261127', 'linux')
+            self.assertEqual(raw.decode(), c['raw'], c['kind'])
+            self.assertEqual(keys.b64u(k.sign(raw)), c['sig'], c['kind'])
+            self.assertEqual(keys.b64u(b.sign(raw)), c['build_sig'], c['kind'])
+            self.assertEqual(proto.reply_ref(raw), c['re'], c['kind'])
+
+
+class TestKeys(unittest.TestCase):
+    def test_commander_key_is_stable_and_private(self):
+        a = keys.commander_key('F42')
+        self.assertEqual(keys.raw_pub(a), keys.raw_pub(keys.commander_key('F42')))
+        f = Path(os.environ['EDCMDR_HOME']) / 'keys' / 'F42.key'
+        if os.name != 'nt':
+            self.assertEqual(f.stat().st_mode & 0o777, 0o600)
+        keys.drop_commander_key('F42')
+        self.assertFalse(f.exists())
+
+    def test_build_key_order(self):
+        seed = keys.b64u(BUILD.private_bytes_raw())
+        os.environ['EDCMDR_BUILD_KEY'] = keys.b64u(Ed25519PrivateKey.generate().private_bytes_raw())
+        try:
+            got = keys.load_build_key(seed)
+            self.assertEqual(keys.raw_pub(got), keys.raw_pub(BUILD), 'the embedded key wins over the environment')
+            self.assertNotEqual(keys.raw_pub(keys.load_build_key(None)), keys.raw_pub(BUILD))
+        finally:
+            del os.environ['EDCMDR_BUILD_KEY']
+
+
+class TestSettings(unittest.TestCase):
+    def test_host_keys_survive(self):
+        p = TMP / 'shared.json'
+        p.write_text(json.dumps({'journal_dirs': ['/x'], 'start_paused': True,
+                                 'commanders': {'F1': {'integrations': {'inara': {'enabled': True}}}}}))
+        s = Settings(p)
+        prefs = s.prefs('F1')
+        prefs['share']['ranks'] = True
+        s.set_prefs('F1', prefs)
+        d = json.loads(p.read_text())
+        self.assertEqual(d['journal_dirs'], ['/x'])
+        self.assertTrue(d['start_paused'])
+        self.assertTrue(d['commanders']['F1']['integrations']['inara']['enabled'])
+        self.assertTrue(Settings(p).prefs('F1')['share']['ranks'])
+
+    def test_bad_delay_dropped(self):
+        s = Settings(TMP / 'delay.json')
+        s.set_prefs('F1', {'share': {'ranks': True}, 'delay': {'ranks': 7}})
+        self.assertEqual(s.prefs('F1')['delay']['ranks'], 0)
+
+
+class Fake(BaseHTTPRequestHandler):
+    mode = 'ok'
+    log: list = []
+
+    def log_message(self, *a):
+        pass
+
+    def _reply(self, obj, status=200, sign=True, key=SERVER):
+        body = json.dumps(obj).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        if sign:
+            self.send_header('X-EDCMDR-Server', keys.key_id(keys.raw_pub(key)))
+            self.send_header('X-EDCMDR-Reply-Sig', keys.b64u(key.sign(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        Fake.agent = self.headers.get('User-Agent', '')
+        n = self.path.split('n=')[1]
+        self._reply({'ok': True, 'kind': 'hello', 'n': n if Fake.mode != 'nonce' else 'x' * 20, 'protocols': [1],
+                     'time': int(time.time()) + 100})
+
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers['Content-Length']))
+        env = json.loads(raw)
+        _, sig = self.headers['X-EDCMDR-Build'].split('.')
+        BUILD.public_key().verify(keys.unb64u(sig), raw)
+        re_ = keys.b64u(hashlib.sha256(raw).digest())[:22]
+        if Fake.mode == 'unsigned':
+            return self._reply({'ok': True, 're': re_}, sign=False)
+        if Fake.mode == 'wrongkey':
+            return self._reply({'ok': True, 're': re_}, key=Ed25519PrivateKey.generate())
+        if Fake.mode == 'wrongre':
+            return self._reply({'ok': True, 're': 'x' * 22})
+        if Fake.mode == 'claimed':
+            return self._reply({'ok': False, 're': re_, 'code': 'claimed', 'message': 'held'}, 403)
+        Fake.last = env
+        Fake.log.append(env)
+        self._reply({'ok': True, 'kind': env['kind'], 're': re_, 'pub_id': 'k7q2m9xd4a',
+                     'accepted': list(env['body'].get('categories', {}))})
+
+
+class Served(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.httpd = ThreadingHTTPServer(('127.0.0.1', 0), Fake)
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+        os.environ['EDCMDR_DEV_SERVER_KEY'] = keys.b64u(keys.raw_pub(SERVER))
+        cls.base = f'http://127.0.0.1:{cls.httpd.server_port}'
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+
+    def setUp(self):
+        Fake.mode = 'ok'
+        Fake.log = []
+
+    def client(self, name='TestHost'):
+        return Client(name, '20261127', BUILD, self.base)
+
+
+class TestProto(Served):
+    def setUp(self):
+        super().setUp()
+        self.c = self.client()
+        self.k = Ed25519PrivateKey.generate()
+
+    def test_hello_sets_clock(self):
+        self.c.hello()
+        self.assertGreaterEqual(self.c.clock_offset, 99)
+
+    def test_host_names_itself(self):
+        self.c.hello()
+        self.assertEqual(Fake.agent, 'TestHost/20261127')
+        self.c.push(self.k, 'F1', 'prefs', {})
+        self.assertEqual(Fake.last['client']['name'], 'TestHost')
+        self.assertEqual(Fake.last['client']['version'], '20261127')
+
+    def test_unsigned_reply_says_so(self):
+        Fake.mode = 'unsigned'
+        with self.assertRaises(ProtoError) as e:
+            self.c.push(self.k, 'F1', 'prefs', {})
+        self.assertIn('unsigned', str(e.exception))
+
+    def test_hello_nonce_mismatch(self):
+        Fake.mode = 'nonce'
+        with self.assertRaises(ProtoError) as e:
+            self.c.hello()
+        self.assertEqual(e.exception.code, 'reply')
+
+    def test_seq_rises(self):
+        self.c.push(self.k, 'F1', 'prefs', {})
+        s1 = Fake.last['seq']
+        self.c.push(self.k, 'F1', 'prefs', {})
+        self.assertGreater(Fake.last['seq'], s1)
+
+    def test_reply_checks(self):
+        for mode in ('unsigned', 'wrongkey', 'wrongre'):
+            Fake.mode = mode
+            with self.assertRaises(ProtoError, msg=mode) as e:
+                self.c.push(self.k, 'F1', 'prefs', {})
+            self.assertEqual(e.exception.code, 'reply', mode)
+
+    def test_refusal_code(self):
+        Fake.mode = 'claimed'
+        with self.assertRaises(ProtoError) as e:
+            self.c.push(self.k, 'F1', 'enroll', {'name': 'X'})
+        self.assertEqual((e.exception.code, e.exception.status), ('claimed', 403))
+
+    def test_no_build_key_cannot_push(self):
+        c = Client('TestHost', '1', None, self.base)
+        self.assertFalse(c.official)
+        with self.assertRaises(ProtoError) as e:
+            c.push(self.k, 'F1', 'prefs', {})
+        self.assertEqual(e.exception.code, 'build')
+
+    def test_http_refused_for_remote(self):
+        with self.assertRaises(ProtoError):
+            Client('TestHost', '1', None, 'http://example.com')
+
+
+class Cmdr:
+    def __init__(self, fid, name, cats):
+        self.fid, self.name, self.cats = fid, name, cats
+
+    def categories(self):
+        return self.cats
+
+
+class Host(Publisher):
+    """A host with fixed commanders, as EDLD or the client would supply from their own state."""
+
+    def __init__(self, settings, client, cmdrs):
+        super().__init__(settings, client)
+        self.mine = cmdrs
+        self.polls = 0
+        self.kept = []
+        self.states = []
+
+    def poll(self):
+        self.polls += 1
+
+    def commanders(self):
+        return self.mine
+
+    def presence_of(self, fid):
+        return {'in_game': True, 'mode': 'Open'}
+
+    def on_verified(self, fid, *kept):
+        self.kept.append(fid)
+
+    def on_state(self, state):
+        self.states.append(state)
+
+
+class TestPublisher(Served):
+    def host(self, share=('ranks',), presence=False):
+        s = Settings(TMP / f'pub-{time.time_ns()}.json')
+        p = s.prefs('F9')
+        for c in share:
+            p['share'][c] = True
+        p['presence'] = presence
+        s.set_prefs('F9', p)
+        cats = {'identity': {'name': 'NINE'}, 'ranks': {'ranks': {'Combat': 3}}, 'fleet': {'ships': []}}
+        return Host(s, self.client(), {'F9': Cmdr('F9', 'NINE', cats)})
+
+    def kinds(self):
+        return [e['kind'] for e in Fake.log]
+
+    def test_enroll_prefs_then_only_shared(self):
+        h = self.host()
+        h.tick()
+        self.assertEqual(self.kinds(), ['enroll', 'prefs', 'snapshot'])
+        self.assertEqual(sorted(Fake.log[-1]['body']['categories']), ['identity', 'ranks'], 'fleet is not shared')
+        self.assertEqual(Fake.log[0]['client']['name'], 'TestHost')
+        self.assertEqual(h.polls, 1)
+        self.assertEqual(h.settings.commander('F9')['pub_id'], 'k7q2m9xd4a')
+
+    def test_unchanged_is_not_sent_again(self):
+        h = self.host()
+        h.tick()
+        n = len(Fake.log)
+        h.tick()
+        self.assertEqual(len(Fake.log), n)
+        h.mine['F9'].cats['ranks'] = {'ranks': {'Combat': 4}}
+        h.tick()
+        self.assertEqual(len(Fake.log), n, 'debounced')
+        h.push_now()
+        h.tick()
+        self.assertEqual(list(Fake.log[-1]['body']['categories']), ['ranks'])
+
+    def test_presence_from_the_host(self):
+        h = self.host(presence=True)
+        h.tick()
+        self.assertIn('presence', self.kinds())
+        self.assertEqual(h.snapshot()['commanders'][0]['in_game'], True)
+
+    def test_nothing_shared_sends_nothing(self):
+        h = self.host(share=())
+        h.tick()
+        self.assertEqual(self.kinds(), [])
+
+    def test_paused_polls_but_sends_nothing(self):
+        h = self.host()
+        h.pause()
+        h.tick()
+        self.assertEqual((h.polls, self.kinds()), (1, []))
+        h.halt()
+        h.tick()
+        self.assertEqual(h.polls, 1, 'stopped does not read')
+        self.assertEqual(h.states, ['paused', 'stopped'])
+
+    def test_verified_hook(self):
+        h = self.host()
+        r = h._rt('F9')
+        r.vtoken = 'tok'
+        r.verifier = 'v'
+        r.vkeep = ({'access_token': 'tok'}, 'https://auth', 'cid', 'https://r')
+        h._verify_step('F9', h.mine['F9'], r)
+        self.assertEqual(Fake.log[-1]['kind'], 'verify-finish')
+        self.assertEqual(h.kept, ['F9'])
+        self.assertTrue(r.verified)
+
+    def test_squadron_refresh_uses_host_token(self):
+        h = self.host()
+        h.frontier_token = lambda fid: 'host-token'
+        r = h._rt('F9')
+        r.verified = True
+        r.note({'squadron_refresh': True})
+        h._squadron_refresh('F9', r, keys.commander_key('F9'), time.time())
+        self.assertEqual(Fake.log[-1]['body'], {'access_token': 'host-token', 'refresh': True})
+
+    def test_maintenance_backoff(self):
+        h = self.host()
+        now = time.time()
+        h._fail(ProtoError('maintenance', 'Back soon', 503, {'retry_after': 300}))
+        self.assertTrue(h.status.startswith('Server maintenance; retrying in '))
+        self.assertTrue(now + 305 <= h.backoff <= now + 361)
+
+
+class TestLock(unittest.TestCase):
+    def test_one_publisher(self):
+        a, b = PublisherLock(TMP / 'p.lock'), PublisherLock(TMP / 'p.lock')
+        self.assertTrue(a.acquire())
+        if os.name != 'nt':
+            self.assertFalse(b.acquire())
+        a.release()
+        self.assertTrue(b.acquire())
+        b.release()
+
+
+if __name__ == '__main__':
+    unittest.main()

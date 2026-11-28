@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "edcmdr-core"
+dynamic = ["version"]
+description = "Shared EDCMDR publishing core: protocol, keys, sharing settings and the publisher"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = ["cryptography>=42.0"]
+
+[project.entry-points.pyinstaller40]
+hook-dirs = "edcmdr_core.__pyinstaller:get_hook_dirs"
+
+[tool.setuptools]
+packages = ["edcmdr_core", "edcmdr_core.__pyinstaller"]
+
+[tool.setuptools.dynamic]
+version = {file = "version"}
+
+[tool.setuptools.package-data]
+edcmdr_core = ["protocol/v1/spec.json"]
