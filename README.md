@@ -43,6 +43,10 @@ host.start()
 Optional hooks: `frontier_token(fid)` (a kept Frontier sign-in, for squadron refresh and Squad Goals),
 `on_verified()`, `on_state()`, `on_shutdown()`, `update_available()`.
 
+One sign-in: when `frontier_token(fid)` gives a token, an enrolled commander who is not verified yet is
+verified with it automatically (`auto_verify`), and `verify_with_token(fid)` does the same on request.
+The browser verification (`verify_start`) is only for hosts without a Frontier sign-in of their own.
+
 Squad Goals run by themselves for a verified commander whose `events` pref is on (the default): the
 engine reads their events every 15 minutes and, while one is open, has the server read Frontier's
 journal with `frontier_token(fid)`. A UI reads `events_of(fid)` (also in `snapshot()` as `events`,

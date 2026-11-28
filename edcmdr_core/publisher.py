@@ -9,6 +9,10 @@ Squad Goals: for a verified commander taking part, the engine reads their events
 one is open or settling and frontier_token(fid) gives a token, has the server read Frontier's journal
 (event-sync). events_of(fid) is the last reply; event_admin() and event_join() are the leader's and an invitee's
 calls.
+
+One sign-in: with auto_verify on (the default), an enrolled commander who is not verified yet is verified
+with frontier_token(fid), the host's own Frontier sign-in, with no browser (verify-finish, direct).
+verify_with_token() does the same on request, and also takes over a commander another installation holds.
 """
 import hashlib
 import json
@@ -46,6 +50,7 @@ VERIFY_NOTE = 600
 REFRESH_EVERY = 6 * 3600
 BACKOFF_MIN, BACKOFF_MAX = 30, 900
 EVENTS_EVERY = 900
+AUTO_VERIFY_EVERY = 6 * 3600
 SYNC_EVERY = int(SPEC.get('event_limits', {}).get('sync_gap_s', 1800))
 
 
@@ -85,6 +90,7 @@ class Runtime:
         self.sync_more = False
         self.sync_note: str | None = None
         self.sync_at = 0.0
+        self.auto_verify_next = 0.0
 
     def note(self, j: dict) -> dict:
         """Take verified and leader_of from a reply that carries them."""
@@ -121,6 +127,8 @@ class Publisher:
         self.publisher = PublisherLock()
         # A Frontier access token for a commander, or None: the host's kept Frontier sign-in, if it keeps one.
         self.frontier_token: Callable[[str], str | None] = lambda fid: None
+        # Verify a commander from frontier_token() without the player, once enrolled.
+        self.auto_verify = True
         self.standby_at = 0.0
 
     # ── what the host supplies ──────────────────────────────────────────────
@@ -257,6 +265,50 @@ class Publisher:
         r.prefs_sent = None
         r.sent.clear()
         self.settings.set_commander(fid, pub_id=r.pub_id, name=c.name)
+
+    def verify_with_token(self, fid: str) -> dict:
+        """Verify with the host's own Frontier sign-in (frontier_token): no browser, no second sign-in. Takes the
+        commander over from any other installation, as verifying does. ProtoError('signin') without one."""
+        token = self.frontier_token(fid)
+        if not token:
+            raise ProtoError('signin', 'Sign in to Frontier first.')
+        with self.lock:
+            c = self.cmdrs.get(fid)
+            j = self.client.push(keys.commander_key(fid), fid, 'verify-finish', {'access_token': token, 'direct': True})
+            r = self._rt(fid)
+            self._verified(fid, c.name if c else j.get('name', ''), r, j)
+        self._notify()
+        self._wake.set()
+        return j
+
+    def _verified(self, fid: str, name: str, r: Runtime, j: dict) -> None:
+        r.enrolled, r.verified = True, True
+        r.pub_id = j.get('pub_id') or r.pub_id
+        r.note(j)
+        r.blocked, r.blocked_until = None, 0.0
+        r.prefs_sent = None
+        r.sent.clear()
+        r.events_next = 0.0
+        self.settings.set_commander(fid, pub_id=r.pub_id, name=name or j.get('name', ''))
+
+    def _auto_verify(self, fid: str, c: View, r: Runtime, now: float) -> None:
+        """Enrolled, not verified, and the host holds a Frontier sign-in: verify with it."""
+        if not self.auto_verify or r.verified or not r.enrolled or r.verifier or now < r.auto_verify_next:
+            return
+        token = self.frontier_token(fid)
+        if not token:
+            r.auto_verify_next = now + 60        # signed in later: verified within a minute
+            return
+        r.auto_verify_next = now + AUTO_VERIFY_EVERY
+        try:
+            j = self.client.push(keys.commander_key(fid), fid, 'verify-finish', {'access_token': token, 'direct': True})
+        except ProtoError as e:
+            if e.code in TRANSIENT or e.code == 'upstream':
+                r.auto_verify_next = now + 600
+            log.info('verify from the Frontier sign-in: %s (%s)', e, e.code)
+            return
+        self._verified(fid, c.name, r, j)
+        self._notify()
 
     @staticmethod
     def _verify_end(r: Runtime, why: str | None) -> None:
@@ -529,7 +581,10 @@ class Publisher:
         if r.blocked and now < r.blocked_until:
             return
         prefs = self.settings.prefs(fid)
-        if not any(prefs['share'].values()) and not prefs['presence'] and not r.enrolled:
+        if not any(prefs['share'].values()) and not prefs['presence'] and not r.enrolled \
+                and not (prefs.get('events', True) and self.auto_verify and self.frontier_token(fid)):
+            # Nothing to publish, and no Squad Goals to take part in: nothing to enroll for. (Enrolled for Squad
+            # Goals alone, a commander is on no page of the site: the server lists only who has published.)
             r.blocked = None
             return
         key = keys.commander_key(fid)
@@ -547,6 +602,7 @@ class Publisher:
             self._snapshot(c, r, key, prefs, now)
             self._presence(c, r, key, prefs, now)
             self._squadron_refresh(fid, r, key, now)
+            self._auto_verify(fid, c, r, now)
             self._squad(fid, r, key, prefs, now)
             r.error = None
         except ProtoError as e:
