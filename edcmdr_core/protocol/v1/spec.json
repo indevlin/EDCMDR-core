@@ -62,7 +62,7 @@
     "tiers": 5,
     "max_days": 62,
     "back_days": 14,
-    "settle_hours": 48,
+    "settle_hours": 24,
     "pool_max": 10000000000000,
     "membership_days": 45,
     "sync_days": 4,
@@ -83,7 +83,7 @@
     "not-member": 403,
     "no-event": 404,
     "invite": 403,
-    "unknown-system": 422,
+    "unknown-system": 422, "unknown-commodity": 422,
     "webhook": 422
   }
 }

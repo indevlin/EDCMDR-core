@@ -420,6 +420,53 @@ class TestPublisher(Served):
         h.tick()
         self.assertFalse({'events', 'event-sync'} & set(self.kinds()))
 
+    def test_verified_from_the_host_sign_in(self):
+        h = self.host()
+        h.frontier_token = lambda fid: 'host-token'
+        h.tick()
+        kinds = self.kinds()
+        self.assertIn('verify-finish', kinds, 'enrolled, not verified, a sign-in at hand: verified without the player')
+        vf = [e for e in Fake.log if e['kind'] == 'verify-finish'][0]
+        self.assertEqual(vf['body'], {'access_token': 'host-token', 'direct': True})
+        self.assertTrue(h.rt['F9'].verified)
+        n = len(Fake.log)
+        h.tick()
+        self.assertNotIn('verify-finish', self.kinds()[n:], 'once')
+
+    def test_squad_goals_alone_enroll_with_a_sign_in(self):
+        h = self.host(share=())
+        h.tick()
+        self.assertNotIn('enroll', self.kinds(), 'nothing shared, no sign-in: nothing to enroll for')
+        h.frontier_token = lambda fid: 'tok'
+        h.tick()
+        self.assertEqual(self.kinds()[0], 'enroll', 'taking part in Squad Goals needs it')
+        self.assertIn('verify-finish', self.kinds())
+        off = self.host(share=())
+        p = off.settings.prefs('F9')
+        p['events'] = False
+        off.settings.set_prefs('F9', p)
+        off.frontier_token = lambda fid: 'tok'
+        n = len(Fake.log)
+        off.tick()
+        self.assertEqual(Fake.log[n:], [], 'not taking part either: still nothing')
+
+    def test_no_sign_in_no_auto_verify(self):
+        h = self.host()
+        h.tick()
+        self.assertNotIn('verify-finish', self.kinds())
+        self.assertLessEqual(h.rt['F9'].auto_verify_next - time.time(), 61, 'a sign-in made later is picked up soon')
+        with self.assertRaises(ProtoError) as e:
+            h.verify_with_token('F9')
+        self.assertEqual(e.exception.code, 'signin')
+        h.frontier_token = lambda fid: 'tok'
+        h.auto_verify = False
+        h.rt['F9'].auto_verify_next = 0
+        h.tick()
+        self.assertNotIn('verify-finish', self.kinds(), 'a host can leave it to the player')
+        h.verify_with_token('F9')
+        self.assertEqual(Fake.log[-1]['kind'], 'verify-finish')
+        self.assertTrue(h.rt['F9'].verified)
+
     def test_leader_and_invite_calls(self):
         h, r = self.squad_host()
         h.event_admin('F9', 'invite', id='e1', kind='general')
