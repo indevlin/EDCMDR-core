@@ -554,6 +554,77 @@ class TestState(unittest.TestCase):
         self.assertEqual(c.categories()['identity'], {'name': 'X'})
 
 
+def _ev(name, **kw):
+    return {'timestamp': '2026-12-01T06:00:00Z', 'event': name, **kw}
+
+
+P15 = {'SlotName': 'SecondaryWeapon', 'SuitModuleID': 1865593491362058, 'ModuleName': 'wpn_s_pistol_kinetic_sauto',
+       'ModuleName_Localised': 'Karma P-15', 'Class': 1, 'WeaponMods': []}
+APHELION = {'SlotName': 'PrimaryWeapon1', 'SuitModuleID': 1865594463282990, 'ModuleName': 'wpn_m_assaultrifle_laser_fauto',
+            'ModuleName_Localised': 'TK Aphelion', 'Class': 1, 'WeaponMods': []}
+
+
+class TestArmory(unittest.TestCase):
+    """Suits, weapons and loadouts from journal shapes the game writes."""
+
+    def setUp(self):
+        self.c = c = Commander('F1')
+        c.handle(_ev('SuitLoadout', SuitID=1865593491361964, SuitName='flightsuit', SuitName_Localised='Flight Suit',
+                     SuitMods=[], LoadoutID=4293000000, LoadoutName='Default loadout', Modules=[P15]))
+        c.handle(_ev('BuySuit', Name='UtilitySuit_Class3', Name_Localised='$UtilitySuit_Class1_Name;', Price=1,
+                     SuitID=1882403110408494, SuitMods=[]))
+        c.handle(_ev('BuyWeapon', Name='Wpn_M_AssaultRifle_Laser_FAuto', Name_Localised='TK Aphelion', Class=1, Price=1,
+                     SuitModuleID=1865594463282990, WeaponMods=[]))
+        c.handle(_ev('CreateSuitLoadout', SuitID=1882403110408494, SuitName='utilitysuit_class3',
+                     SuitName_Localised='$UtilitySuit_Class1_Name;', SuitMods=['suit_quieterfootsteps'],
+                     LoadoutID=4293000001, LoadoutName='DEFAULT', Modules=[APHELION, P15]))
+
+    def test_built(self):
+        a = self.c.categories()['armory']
+        self.assertEqual([k['type'] for k in a['suits']], ['utilitysuit', 'flightsuit'], 'flight suit last')
+        self.assertEqual(a['suits'][0]['class'], 3)
+        self.assertIsNone(a['suits'][0]['name'], 'the placeholder is not a name')
+        self.assertEqual(a['suits'][0]['mods'], ['suit_quieterfootsteps'])
+        self.assertIsNone(a['suits'][1]['class'])
+        self.assertEqual({w['name'] for w in a['weapons']}, {'Karma P-15', 'TK Aphelion'})
+        self.assertEqual(a['current'], 4293000000, 'creating a loadout does not switch to it')
+        lo = {x['id']: x for x in a['loadouts']}[4293000001]
+        self.assertEqual(lo['slots'], [{'slot': 'PrimaryWeapon1', 'weapon': 1865594463282990},
+                                       {'slot': 'SecondaryWeapon', 'weapon': 1865593491362058}])
+        self.assertIn('BuySuit', EVENTS)
+
+    def test_changes(self):
+        c = self.c
+        c.handle(_ev('SwitchSuitLoadout', SuitID=1882403110408494, SuitName='utilitysuit_class3', SuitMods=['suit_quieterfootsteps'],
+                     LoadoutID=4293000001, LoadoutName='DEFAULT', Modules=[APHELION, P15]))
+        c.handle(_ev('RenameSuitLoadout', SuitID=1882403110408494, SuitName='utilitysuit_class3', LoadoutID=4293000001,
+                     LoadoutName='NINJA PLEASE'))
+        c.handle(_ev('UpgradeWeapon', Name='wpn_m_assaultrifle_laser_fauto', Name_Localised='TK Aphelion', Class=2,
+                     SuitModuleID=1865594463282990))
+        c.handle(_ev('UpgradeSuit', Name='utilitysuit_class3', SuitID=1882403110408494, Class=4))
+        c.handle(_ev('LoadoutRemoveModule', LoadoutName='NINJA PLEASE', SuitID=1882403110408494, LoadoutID=4293000001,
+                     SlotName='SecondaryWeapon', SuitModuleID=1865593491362058))
+        a = c.categories()['armory']
+        lo = {x['id']: x for x in a['loadouts']}[4293000001]
+        self.assertEqual((a['current'], lo['name']), (4293000001, 'NINJA PLEASE'))
+        self.assertEqual([s['slot'] for s in lo['slots']], ['PrimaryWeapon1'])
+        self.assertEqual({w['id']: w['class'] for w in a['weapons']}[1865594463282990], 2)
+        self.assertEqual(a['suits'][0]['class'], 4)
+        c.handle(_ev('SellWeapon', Name='wpn_m_assaultrifle_laser_fauto', Class=2, WeaponMods=[], Price=1,
+                     SuitModuleID=1865594463282990))
+        c.handle(_ev('SellSuit', SuitID=1882403110408494, SuitMods=[], Name='utilitysuit_class3', Price=1))
+        a = c.categories()['armory']
+        self.assertEqual([k['type'] for k in a['suits']], ['flightsuit'])
+        self.assertEqual([lo['id'] for lo in a['loadouts']], [4293000000], "a sold suit's loadouts go with it")
+        self.assertIsNone(a['current'])
+        self.assertEqual([w['id'] for w in a['weapons']], [1865593491362058])
+
+    def test_label(self):
+        from edcmdr_core.settings import LABELS
+        self.assertIn('armory', spec.SHAREABLE)
+        self.assertEqual(LABELS['armory'], 'Suits, weapons and loadouts')
+
+
 class TestFrontier(unittest.TestCase):
     def test_reminders(self):
         from edcmdr_core.frontier import DAY, signin_notice
