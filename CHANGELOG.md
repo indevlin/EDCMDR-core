@@ -1,8 +1,15 @@
 # EDCMDR-core CHANGELOG
 
-Last updated: 20261128
+Last updated: 20261205
 
 ---
+
+## Released in 20261205
+
+### Added: armory
+- Protocol spec from the server with the new `armory` category and its limits (`suits`, `weapons`, `suit_loadouts`, `gear_mods`).
+- `Commander` keeps suits, weapons and suit loadouts from BuySuit, BuyWeapon, UpgradeSuit, UpgradeWeapon, SellSuit, SellWeapon, SuitLoadout, SwitchSuitLoadout, CreateSuitLoadout, DeleteSuitLoadout, RenameSuitLoadout, LoadoutEquipModule and LoadoutRemoveModule (all now in `EVENTS`), and emits them as `armory`: `current` loadout, `suits` (flight suit last), `weapons`, `loadouts` with their weapon slots. Selling a suit drops its loadouts; selling a weapon empties its slots.
+- `LABELS['armory']`: "Suits, weapons and loadouts".
 
 ## Released in 20261128
 

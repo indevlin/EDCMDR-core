@@ -20,6 +20,7 @@ UNDELAYED = frozenset(SPEC['undelayed'])
 LABELS = {
     'location': 'Location and where ships are kept', 'ranks': 'Ranks and reputation',
     'statistics': 'Lifetime statistics (leaderboards)', 'fleet': 'Fleet and fittings',
+    'armory': 'Suits, weapons and loadouts',
     'carriers': 'Fleet carrier and squadron carrier',
     'engineering': 'Engineers', 'powerplay': 'Powerplay', 'squadron': 'Squadron and rank',
     'portrait': 'Codex portrait', 'presence': 'Show when I am in game',

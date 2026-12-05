@@ -18,6 +18,7 @@ REP_KEYS = SPEC['reputation_keys']
 DEFAULT_RANKS = SPEC['squadron_default_ranks']
 CARRIER_TYPES = set(SPEC['carrier_types'])
 MAX_SHIP_ID = 1_000_000
+SUIT_RE = re.compile(r'^([a-z]+suit)(?:_class(\d))?$')
 DEFAULT_RANK_RE = re.compile(r'^\$Squadron_DefaultRankName_Rank(\d+);?$', re.I)
 
 EVENTS = frozenset({
@@ -30,6 +31,9 @@ EVENTS = frozenset({
     'SetUserShipName', 'SellShipOnRebuy', 'ShipyardBuy', 'CarrierStats', 'CarrierLocation', 'Music',
     'CarrierBuy', 'CarrierFinance', 'CarrierBankTransfer', 'CarrierDepositFuel', 'CarrierCrewServices',
     'CarrierDockingPermission', 'CarrierNameChange', 'CarrierDecommission', 'CarrierCancelDecommission',
+    'BuySuit', 'SellSuit', 'UpgradeSuit', 'BuyWeapon', 'SellWeapon', 'UpgradeWeapon', 'SuitLoadout',
+    'SwitchSuitLoadout', 'CreateSuitLoadout', 'DeleteSuitLoadout', 'RenameSuitLoadout', 'LoadoutEquipModule',
+    'LoadoutRemoveModule',
 })
 
 
@@ -56,6 +60,22 @@ def ship_name(t: str) -> str:
     return SHIP_NAMES.get(t) or t.replace('_', ' ').title()
 
 
+def suit_parts(name) -> tuple[str, int | None] | None:
+    """(type, class) of a suit's journal name: ExplorationSuit_Class3 is ('explorationsuit', 3), FlightSuit
+    ('flightsuit', None); None for anything else."""
+    m = SUIT_RE.match(str(name or '').strip().lower())
+    return (m.group(1), int(m.group(2)) if m.group(2) else None) if m else None
+
+
+def _local(v) -> str | None:
+    """A localised name, unless the journal left its placeholder ($TacticalSuit_Class1_Name;)."""
+    return v if isinstance(v, str) and v.strip() and not v.startswith('$') else None
+
+
+def _gear_id(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and v > 0
+
+
 def is_ship(t: str, sid) -> bool:
     return isinstance(sid, int) and 0 <= sid < MAX_SHIP_ID and bool(t) and not t.lower().endswith('_taxi')
 
@@ -80,6 +100,10 @@ class Commander:
         self.markets: dict[int, dict] = {}
         self.carrier: int | None = None
         self.carriers: dict[int, dict] = {}
+        self.suits: dict[int, dict] = {}
+        self.weapons: dict[int, dict] = {}
+        self.loadouts: dict[int, dict] = {}
+        self.suit_loadout: int | None = None
 
     # ── events ──────────────────────────────────────────────────────────────
     def handle(self, ev: dict) -> None:
@@ -334,6 +358,123 @@ class Commander:
         live = [k for k in self.carriers.values() if not (k['decommission'] and k['decommission'] <= now)]
         return [dict(k) for k in sorted(live, key=lambda k: (k['type'] != 'FleetCarrier', k['id']))]
 
+    # ── armory: suits, weapons and suit loadouts, as the journal has shown them ──
+    def _suit(self, sid, name=None, mods=None, cls=None) -> dict | None:
+        if not _gear_id(sid):
+            return None
+        parts = suit_parts(name) if name else None
+        k = self.suits.get(sid)
+        if k is None:
+            if parts is None:
+                return None
+            k = self.suits[sid] = {'id': sid, 'type': parts[0], 'class': None, 'mods': [], 'name': None}
+        if parts is not None:
+            k['type'] = parts[0]
+            if parts[1]:
+                k['class'] = max(k['class'] or 0, parts[1])
+        if isinstance(cls, int) and 1 <= cls <= 5 and k['type'] != 'flightsuit':
+            k['class'] = max(k['class'] or 0, cls)
+        if isinstance(mods, list):
+            k['mods'] = sorted({m.lower() for m in mods if isinstance(m, str) and m})
+        return k
+
+    def _weapon(self, row: dict) -> dict | None:
+        wid = row.get('SuitModuleID')
+        name = str(row.get('ModuleName') or row.get('Name') or '').lower()
+        if not _gear_id(wid) or not name.startswith('wpn_'):
+            return None
+        k = self.weapons.setdefault(wid, {'id': wid, 'type': name, 'class': None, 'mods': [], 'name': None})
+        k['type'] = name
+        k['name'] = _local(row.get('ModuleName_Localised') or row.get('Name_Localised')) or k['name']
+        if isinstance(row.get('Class'), int) and 1 <= row['Class'] <= 5:
+            k['class'] = max(k['class'] or 0, row['Class'])
+        if isinstance(row.get('WeaponMods'), list):
+            k['mods'] = sorted({m.lower() for m in row['WeaponMods'] if isinstance(m, str) and m})
+        return k
+
+    def _e_BuySuit(self, ev):
+        self._suit(ev.get('SuitID'), ev.get('Name'), ev.get('SuitMods'), ev.get('Class'))
+        k = self.suits.get(ev.get('SuitID'))
+        if k is not None:
+            k['name'] = _local(ev.get('Name_Localised')) or k['name']
+
+    def _e_UpgradeSuit(self, ev):
+        self._suit(ev.get('SuitID'), ev.get('Name'), cls=ev.get('Class'))
+
+    def _e_SellSuit(self, ev):
+        sid = ev.get('SuitID')
+        self.suits.pop(sid, None)
+        for lid in [i for i, lo in self.loadouts.items() if lo['suit'] == sid]:
+            del self.loadouts[lid]
+            if self.suit_loadout == lid:
+                self.suit_loadout = None
+
+    def _e_BuyWeapon(self, ev):
+        self._weapon(ev)
+
+    _e_UpgradeWeapon = _e_BuyWeapon
+
+    def _e_SellWeapon(self, ev):
+        wid = ev.get('SuitModuleID')
+        self.weapons.pop(wid, None)
+        for lo in self.loadouts.values():
+            lo['slots'] = {s: w for s, w in lo['slots'].items() if w != wid}
+
+    def _e_SuitLoadout(self, ev, switch: bool = True):
+        k = self._suit(ev.get('SuitID'), ev.get('SuitName'), ev.get('SuitMods'))
+        if k is not None:
+            k['name'] = _local(ev.get('SuitName_Localised')) or k['name']
+        slots = {}
+        for m in ev.get('Modules') or []:
+            if isinstance(m, dict) and isinstance(m.get('SlotName'), str) and self._weapon(m) is not None:
+                slots[m['SlotName']] = m['SuitModuleID']
+        lid = ev.get('LoadoutID')
+        if not _gear_id(lid) or k is None:
+            return
+        self.loadouts[lid] = {'id': lid, 'name': ev.get('LoadoutName') if isinstance(ev.get('LoadoutName'), str) else None,
+                              'suit': k['id'], 'slots': slots}
+        if switch:
+            self.suit_loadout = lid
+
+    _e_SwitchSuitLoadout = _e_SuitLoadout
+
+    def _e_CreateSuitLoadout(self, ev):
+        self._e_SuitLoadout(ev, switch=False)
+
+    def _e_DeleteSuitLoadout(self, ev):
+        self.loadouts.pop(ev.get('LoadoutID'), None)
+        if self.suit_loadout == ev.get('LoadoutID'):
+            self.suit_loadout = None
+
+    def _e_RenameSuitLoadout(self, ev):
+        lo = self.loadouts.get(ev.get('LoadoutID'))
+        if lo is not None and isinstance(ev.get('LoadoutName'), str):
+            lo['name'] = ev['LoadoutName']
+
+    def _e_LoadoutEquipModule(self, ev):
+        self._weapon(ev)
+        lo = self.loadouts.get(ev.get('LoadoutID'))
+        if lo is not None and isinstance(ev.get('SlotName'), str) and ev.get('SuitModuleID') in self.weapons:
+            lo['slots'][ev['SlotName']] = ev['SuitModuleID']
+
+    def _e_LoadoutRemoveModule(self, ev):
+        lo = self.loadouts.get(ev.get('LoadoutID'))
+        if lo is not None:
+            lo['slots'].pop(ev.get('SlotName'), None)
+
+    def armory_out(self) -> dict | None:
+        """Suits (flight suit last), weapons and loadouts; None before any is known."""
+        if not self.suits and not self.weapons:
+            return None
+        loadouts = [{'id': lo['id'], 'name': lo['name'], 'suit': lo['suit'],
+                     'slots': [{'slot': s, 'weapon': w} for s, w in sorted(lo['slots'].items()) if w in self.weapons]}
+                    for lo in sorted(self.loadouts.values(), key=lambda lo: lo['id']) if lo['suit'] in self.suits]
+        return {'current': self.suit_loadout if any(lo['id'] == self.suit_loadout for lo in loadouts) else None,
+                'suits': [dict(k, mods=list(k['mods'])) for k in sorted(self.suits.values(),
+                          key=lambda k: (k['type'] == 'flightsuit', k['type'], k['id']))],
+                'weapons': [dict(k, mods=list(k['mods'])) for k in sorted(self.weapons.values(), key=lambda k: k['id'])],
+                'loadouts': loadouts}
+
     def _e_FSDJump(self, ev):
         self.location = {'system': ev.get('StarSystem'), 'body': None, 'station': None, 'docked': False}
         self.market = None
@@ -468,6 +609,9 @@ class Commander:
         if self.location['system']:
             out['location'] = dict(self.location, ships=[w for s in ships if s['id'] != self.current
                                                          and (w := self._where(s))['system']])
+        armory = self.armory_out()
+        if armory:
+            out['armory'] = armory
         if ships:
             out['fleet'] = {'current': self.current if self.current in self.ships else None,
                             'ships': [{k: v for k, v in s.items() if k not in ('system', 'market', 'loadout')}
