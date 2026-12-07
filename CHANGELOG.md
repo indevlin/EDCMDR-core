@@ -4,7 +4,7 @@ Last updated: 20261207
 
 ---
 
-## Unreleased
+## Released in 20261207
 
 ### Removed: macOS
 - `config_dir()` has no macOS location; the tests run on Linux and Windows only.
