@@ -10,8 +10,6 @@ def config_dir() -> Path:
         p = Path(env)
     elif sys.platform == 'win32':
         p = Path(os.environ.get('APPDATA', Path.home() / 'AppData' / 'Roaming')) / 'EDCMDR'
-    elif sys.platform == 'darwin':
-        p = Path.home() / 'Library' / 'Application Support' / 'EDCMDR'
     else:
         p = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'edcmdr'
     p.mkdir(parents=True, exist_ok=True)
