@@ -33,6 +33,12 @@ class ProtoError(Exception):
         self.extra = extra or {}
 
 
+def describe(e: ProtoError) -> str:
+    """One line for a log: code, HTTP status, message, server reference."""
+    ref = e.extra.get('ref') if isinstance(e.extra, dict) else None
+    return f'{e.code} (HTTP {e.status or "-"}) {e}' + (f' [ref {ref}]' if ref else '')
+
+
 def server_url() -> str:
     return os.environ.get('EDCMDR_SERVER', DEFAULT_SERVER).rstrip('/')
 

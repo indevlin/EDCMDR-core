@@ -1,8 +1,17 @@
 # EDCMDR-core CHANGELOG
 
-Last updated: 20261205
+Last updated: 20261206
 
 ---
+
+## Unreleased
+
+### Changed: protocol spec
+- Synced from the server: 20 `event_metrics` and the `factions` event limit.
+
+### Changed: refusals are logged
+- `event_admin()` and `event_join()` log a refusal on the `edcmdr` logger before raising it, and the Squad Goals sync logs its refusals as warnings: code, HTTP status, message and the server's reference.
+- `proto.describe(e)`: that line for any `ProtoError`.
 
 ## Released in 20261205
 

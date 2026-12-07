@@ -26,7 +26,7 @@ from typing import Callable
 from typing import Mapping, Protocol
 
 from . import keys
-from .proto import Client, ProtoError
+from .proto import Client, ProtoError, describe
 from .settings import Settings
 from .single import PublisherLock
 from .spec import SPEC
@@ -377,7 +377,11 @@ class Publisher:
         with self.lock:
             self._ensure_enrolled(fid)
             r = self._rt(fid)
-            j = r.note(self.client.push(keys.commander_key(fid), fid, 'event-admin', dict(body, action=action)))
+            try:
+                j = r.note(self.client.push(keys.commander_key(fid), fid, 'event-admin', dict(body, action=action)))
+            except ProtoError as e:
+                log.warning('event-admin %s refused: %s', action, describe(e))
+                raise
             r.events_next = 0.0
         self._wake.set()
         return j
@@ -387,7 +391,11 @@ class Publisher:
         with self.lock:
             self._ensure_enrolled(fid)
             r = self._rt(fid)
-            j = r.note(self.client.push(keys.commander_key(fid), fid, 'event-join', {'code': code}))
+            try:
+                j = r.note(self.client.push(keys.commander_key(fid), fid, 'event-join', {'code': code}))
+            except ProtoError as e:
+                log.warning('event-join refused: %s', describe(e))
+                raise
             r.events_next, r.sync_next = 0.0, 0.0
         self._wake.set()
         return j
@@ -444,7 +452,7 @@ class Publisher:
             else:
                 r.sync_note = str(e)
             r.sync_next = now + SYNC_EVERY
-            log.info('squad goals: %s (%s)', e, e.code)
+            log.warning('squad goals sync: %s', describe(e))
 
     def forget(self, fid: str) -> str | None:
         """Ask the server to delete this commander; on success drop the local key and settings."""
