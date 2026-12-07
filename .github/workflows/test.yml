@@ -1,6 +1,6 @@
 name: Test
 
-# Every push: tests on Linux, Windows and macOS, the spec against protocol.lock, and the package installs.
+# Every push: tests on Linux and Windows, the spec against protocol.lock, and the package installs.
 # A YYYYMMDD tag must match the version file and sit on main; hosts pin those tags.
 # Only actions owned by GitHub are used, as the indevlin organisation requires.
 
@@ -34,10 +34,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: python scripts/sync_spec.py --check

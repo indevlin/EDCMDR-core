@@ -1,10 +1,13 @@
 # EDCMDR-core CHANGELOG
 
-Last updated: 20261206
+Last updated: 20261207
 
 ---
 
 ## Unreleased
+
+### Removed: macOS
+- `config_dir()` has no macOS location; the tests run on Linux and Windows only.
 
 ### Changed: protocol spec
 - Synced from the server: 20 `event_metrics` and the `factions` event limit.

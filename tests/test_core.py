@@ -198,7 +198,7 @@ class Fake(BaseHTTPRequestHandler):
 
 
 class LocalServer(ThreadingHTTPServer):
-    """No reverse lookup of 127.0.0.1 on start (HTTPServer.server_bind's getfqdn), which hangs for seconds on macOS."""
+    """No reverse lookup of 127.0.0.1 on start (HTTPServer.server_bind's getfqdn), which can hang for seconds."""
 
     def server_bind(self):
         socketserver.TCPServer.server_bind(self)
