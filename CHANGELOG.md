@@ -6,6 +6,9 @@ Last updated: 20261208
 
 ## Unreleased
 
+### Added: the Copperhead
+- `mediumsmuggler01` is the Copperhead in the ship names, so a commander flying one shows it by name rather than "Mediumsmuggler01".
+
 ### Changed: .gitignore
 - Covers more key material, logs and editor files; the test journals stay tracked.
 

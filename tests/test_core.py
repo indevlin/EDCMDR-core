@@ -41,6 +41,12 @@ class TestSpec(unittest.TestCase):
         self.assertIn('fleet', spec.SHAREABLE)
 
 
+class TestShipNames(unittest.TestCase):
+    def test_copperhead(self):
+        from edcmdr_core.state import ship_name
+        self.assertEqual(ship_name('MediumSmuggler01'), 'Copperhead')
+
+
 class TestVectors(unittest.TestCase):
     def test_envelope_bytes_and_signatures(self):
         k = Ed25519PrivateKey.from_private_bytes(keys.unb64u(VECTORS['seed']))
