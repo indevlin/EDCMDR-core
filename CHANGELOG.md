@@ -4,6 +4,11 @@ Last updated: 20261207
 
 ---
 
+## Unreleased
+
+### Fixed: whether the squadron has a Discord webhook
+- `events_of()` keeps the reply's `webhook`, so a leader's form can say a webhook is saved for the squadron.
+
 ## Released in 20261207
 
 ### Removed: macOS

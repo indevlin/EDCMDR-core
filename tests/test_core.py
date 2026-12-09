@@ -408,7 +408,8 @@ class TestPublisher(Served):
 
     def test_events_read_and_journal_synced(self):
         h, r = self.squad_host()
-        Fake.events = {'member_of': 4242, 'taking_part': True, 'sync': True, 'events': [{'id': 'e1', 'title': 'Rush'}]}
+        Fake.events = {'member_of': 4242, 'taking_part': True, 'sync': True, 'webhook': True,
+                       'events': [{'id': 'e1', 'title': 'Rush'}]}
         Fake.more = [True, False]
         h.tick()
         self.assertEqual(self.kinds()[-2:], ['events', 'event-sync'])
@@ -419,6 +420,7 @@ class TestPublisher(Served):
         self.assertEqual(self.kinds()[-2:], ['event-sync', 'events'], 'read again once the journal is done')
         self.assertEqual(h.events_of('F9')['events'][0]['title'], 'Rush')
         self.assertEqual(h.snapshot()['commanders'][0]['events']['member_of'], 4242)
+        self.assertTrue(h.events_of('F9')['webhook'])
         n = len(Fake.log)
         h.tick()
         self.assertEqual(len(Fake.log), n, 'paced')
