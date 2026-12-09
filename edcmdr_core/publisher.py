@@ -409,7 +409,8 @@ class Publisher:
 
     def _read_events(self, fid: str, r: Runtime, key, now: float) -> dict:
         j = r.note(self.client.push(key, fid, 'events', {}))
-        r.events = {k: j.get(k) for k in ('member_of', 'leads', 'reconfirm', 'taking_part', 'sync', 'events')}
+        r.events = {k: j.get(k) for k in ('member_of', 'leads', 'reconfirm', 'taking_part', 'sync', 'events',
+                                         'webhook')}
         r.events_next = now + EVENTS_EVERY
         return j
 
