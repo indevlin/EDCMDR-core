@@ -1,10 +1,10 @@
 # EDCMDR-core CHANGELOG
 
-Last updated: 20261208
+Last updated: 20261209
 
 ---
 
-## Unreleased
+## Released in 20261209
 
 ### Added: the Copperhead
 - `mediumsmuggler01` is the Copperhead in the ship names, so a commander flying one shows it by name rather than "Mediumsmuggler01".
