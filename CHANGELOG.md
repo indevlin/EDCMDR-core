@@ -4,6 +4,11 @@ Last updated: 20261208
 
 ---
 
+## Unreleased
+
+### Changed: .gitignore
+- Covers more key material, logs and editor files; the test journals stay tracked.
+
 ## Released in 20261208
 
 ### Fixed: whether the squadron has a Discord webhook
