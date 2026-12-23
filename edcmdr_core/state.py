@@ -542,7 +542,7 @@ class Commander:
             eng = None
             if isinstance(e, dict):
                 eng = {'blueprint': e.get('BlueprintName'), 'level': e.get('Level'), 'quality': e.get('Quality'),
-                       'experimental': e.get('ExperimentalEffect_Localised')}
+                       'experimental': e.get('ExperimentalEffect_Localised'), 'effect': e.get('ExperimentalEffect')}
             mods.append({'slot': m['Slot'], 'item': m['Item'], 'eng': eng})
         hv, mv = ev.get('HullValue'), ev.get('ModulesValue')
         s.update(name=ev.get('ShipName') or s['name'], ident=ev.get('ShipIdent') or s['ident'],

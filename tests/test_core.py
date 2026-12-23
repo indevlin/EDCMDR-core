@@ -540,6 +540,9 @@ class TestState(unittest.TestCase):
         ships = {s['id']: s for s in cats['fleet']['ships']}
         self.assertEqual(set(ships), {0, 3, 5}, 'taxi excluded')
         self.assertEqual(ships[0]['type_name'], 'Mandalay')
+        engs = [m['eng'] for s in cats['fleet']['ships'] for m in s['modules'] if m['eng']]
+        for e in engs:
+            self.assertEqual(set(e), {'blueprint', 'level', 'quality', 'experimental', 'effect'})
 
     def test_replaying_again_changes_nothing(self):
         """A host whose own startup replay repeats events already fed must end in the same state."""
