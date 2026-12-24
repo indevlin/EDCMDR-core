@@ -1,10 +1,10 @@
 # EDCMDR-core CHANGELOG
 
-Last updated: 20261222
+Last updated: 20261223
 
 ---
 
-## Unreleased
+## Released in 20261223
 
 ### Added: experimental effect codes
 - Each engineered module in `fleet` now carries `eng.effect`, the journal's `ExperimentalEffect` code (`special_thermal_spread`), beside the localised `experimental` name. The site uses it to open fittings in EDSY and Coriolis, which need the code: the name alone repeats across module types.
