@@ -1,10 +1,10 @@
 # EDCMDR-core CHANGELOG
 
-Last updated: 20261223
+Last updated: 20261224
 
 ---
 
-## Unreleased
+## Released in 20261224
 
 ### Added: furthest from and closest to Sol
 - `statistics` carries a section of its own, `Travel`, beside Frontier's: `Furthest_From_Sol` and `Closest_To_Sol`, in light years. Between systems it is the arrival star's distance from Sol; inside Sol, the distance from the Sun itself, from `DistFromStarLS` (Docked, SupercruiseExit, ApproachSettlement), so a close pass shows in light seconds, kilometres or metres.
