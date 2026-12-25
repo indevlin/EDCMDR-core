@@ -4,6 +4,14 @@ Last updated: 20261223
 
 ---
 
+## Unreleased
+
+### Added: furthest from and closest to Sol
+- `statistics` carries a section of its own, `Travel`, beside Frontier's: `Furthest_From_Sol` and `Closest_To_Sol`, in light years. Between systems it is the arrival star's distance from Sol; inside Sol, the distance from the Sun itself, from `DistFromStarLS` (Location, Docked, SupercruiseExit, ApproachSettlement), so a close pass shows in light seconds, kilometres or metres. `edcmdr_core.sol` holds the reckoning and `fmt_near`, the smallest unit that reads well.
+- The protocol spec lists `Travel` among the statistics sections, and `Travel.Closest_To_Sol` among those that may fall. Needs the server's matching spec first.
+
+---
+
 ## Released in 20261223
 
 ### Added: experimental effect codes

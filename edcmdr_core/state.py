@@ -10,6 +10,7 @@ from datetime import datetime
 from importlib import resources
 
 from .spec import SPEC
+from . import sol
 
 SHIP_NAMES: dict[str, str] = json.loads(resources.files(__package__).joinpath('data', 'ships.json').read_text(encoding='utf-8'))
 STAT_SECTIONS = set(SPEC['statistics_sections'])
@@ -26,7 +27,7 @@ EVENTS = frozenset({
     'Statistics', 'SquadronStartup', 'JoinedSquadron', 'LeftSquadron', 'KickedFromSquadron',
     'DisbandedSquadron', 'SquadronPromotion', 'SquadronDemotion', 'Powerplay', 'PowerplayJoin',
     'PowerplayLeave', 'PowerplayDefect', 'PowerplayRank', 'PowerplayMerits', 'EngineerProgress',
-    'Location', 'FSDJump', 'CarrierJump', 'Docked', 'Undocked', 'SupercruiseEntry', 'ApproachBody', 'LeaveBody',
+    'Location', 'FSDJump', 'CarrierJump', 'Docked', 'SupercruiseExit', 'ApproachSettlement', 'Undocked', 'SupercruiseEntry', 'ApproachBody', 'LeaveBody',
     'StoredShips', 'Loadout', 'ShipyardSwap', 'ShipyardNew', 'ShipyardSell', 'ShipyardTransfer',
     'SetUserShipName', 'SellShipOnRebuy', 'ShipyardBuy', 'CarrierStats', 'CarrierLocation', 'Music',
     'CarrierBuy', 'CarrierFinance', 'CarrierBankTransfer', 'CarrierDepositFuel', 'CarrierCrewServices',
@@ -89,6 +90,7 @@ class Commander:
         self.last_event = 0.0
         self.ranks = {'rank': {}, 'progress': {}, 'reputation': {}}
         self.statistics: dict = {}
+        self.reach = sol.Reach()
         self.squadron: dict | None = None
         self.powerplay: dict | None = None
         self.engineers: dict[int, dict] = {}
@@ -107,6 +109,8 @@ class Commander:
 
     # ── events ──────────────────────────────────────────────────────────────
     def handle(self, ev: dict) -> None:
+        if ev['event'] in sol.EVENTS:
+            self.reach.note(ev)
         h = getattr(self, '_e_' + ev['event'], None)
         if h:
             h(ev)
@@ -594,8 +598,9 @@ class Commander:
             out['identity'] = {'name': self.name}
         if self.ranks['rank']:
             out['ranks'] = self.ranks
-        if self.statistics:
-            out['statistics'] = self.statistics
+        travel = self.reach.stats()
+        if self.statistics or travel:
+            out['statistics'] = dict(self.statistics, **({'Travel': travel} if travel else {}))
         if self.squadron is not None or self.loaded:
             out['squadron'] = self.squadron or {'id': None, 'name': None, 'rank': None, 'rank_name': None}
         if self.powerplay is not None:
