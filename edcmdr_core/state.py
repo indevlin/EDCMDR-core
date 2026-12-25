@@ -35,7 +35,7 @@ EVENTS = frozenset({
     'BuySuit', 'SellSuit', 'UpgradeSuit', 'BuyWeapon', 'SellWeapon', 'UpgradeWeapon', 'SuitLoadout',
     'SwitchSuitLoadout', 'CreateSuitLoadout', 'DeleteSuitLoadout', 'RenameSuitLoadout', 'LoadoutEquipModule',
     'LoadoutRemoveModule',
-})
+}) | (sol.EVENTS - {'Fileheader'})
 
 
 def rank_title(rank, name):
@@ -109,8 +109,7 @@ class Commander:
 
     # ── events ──────────────────────────────────────────────────────────────
     def handle(self, ev: dict) -> None:
-        if ev['event'] in sol.EVENTS:
-            self.reach.note(ev)
+        self.reach.note(ev)
         h = getattr(self, '_e_' + ev['event'], None)
         if h:
             h(ev)
@@ -598,6 +597,7 @@ class Commander:
             out['identity'] = {'name': self.name}
         if self.ranks['rank']:
             out['ranks'] = self.ranks
+        self.reach.settle()
         travel = self.reach.stats()
         if self.statistics or travel:
             out['statistics'] = dict(self.statistics, **({'Travel': travel} if travel else {}))

@@ -155,47 +155,88 @@ class TestSettings(unittest.TestCase):
 
 
 class TestSolReach(unittest.TestCase):
-    """Furthest from and closest to Sol: StarPos between systems, the Sun's
-    DistFromStarLS inside Sol, sent as statistics section Travel."""
+    """Furthest from and closest to Sol, sent as statistics section Travel.
+    Closest counts a close point only once the commander docks or lands after
+    it in the same system and session, and loses no ship within five minutes."""
 
     def _c(self, *events):
         c = Commander('F1')
-        for i, ev in enumerate(events):
-            c.handle(dict(ev, timestamp=f'2026-01-01T00:00:{i:02d}Z'))
+        for minute, ev in events:
+            h, m = divmod(minute, 60)
+            c.handle(dict(ev, timestamp=f'2026-01-01T{h:02d}:{m:02d}:00Z'))
         return c
 
-    def test_between_systems(self):
-        c = self._c({'event': 'FSDJump', 'StarSystem': 'Lave', 'StarPos': [75.75, 48.75, 70.75]},
-                    {'event': 'FSDJump', 'StarSystem': 'Alpha Centauri', 'StarPos': [3.03125, -0.09375, 3.15625]},
-                    {'event': 'CarrierJump', 'StarSystem': 'Colonia', 'StarPos': [-9530.5, -910.28125, 19808.125]})
-        t = c.categories()['statistics']['Travel']
-        self.assertAlmostEqual(t['Furthest_From_Sol'], 22000.46, places=1)
-        self.assertAlmostEqual(t['Closest_To_Sol'], 4.377, places=3)
+    SOL = {'event': 'FSDJump', 'StarSystem': 'Sol', 'StarPos': [0, 0, 0]}
+    NEAR = {'event': 'SupercruiseExit', 'StarSystem': 'Sol', 'Body': 'Mercury', 'DistFromStarLS': 193.6}
+    DOCK = {'event': 'Docked', 'StarSystem': 'Sol', 'StationName': 'Galileo', 'DistFromStarLS': 503.1}
+    LAND = {'event': 'Touchdown', 'PlayerControlled': True, 'StarSystem': 'Sol', 'Body': 'Mercury'}
+    TICK = {'event': 'Music', 'MusicTrack': 'Exploration'}
 
-    def test_inside_sol_down_to_the_sun(self):
+    def _closest(self, *events):
+        return self._c(*events).categories().get('statistics', {}).get('Travel', {}).get('Closest_To_Sol')
+
+    def test_furthest_between_systems(self):
+        c = self._c((0, {'event': 'FSDJump', 'StarSystem': 'Lave', 'StarPos': [75.75, 48.75, 70.75]}),
+                    (1, {'event': 'CarrierJump', 'StarSystem': 'Colonia', 'StarPos': [-9530.5, -910.28125, 19808.125]}))
+        self.assertAlmostEqual(c.categories()['statistics']['Travel']['Furthest_From_Sol'], 22000.46, places=1)
+
+    def test_a_close_point_counts_after_a_landing_and_five_minutes(self):
         from edcmdr_core import sol
-        c = self._c({'event': 'FSDJump', 'StarSystem': 'Sol', 'StarPos': [0, 0, 0]},
-                    {'event': 'SupercruiseExit', 'StarSystem': 'Sol', 'Body': 'Mercury', 'DistFromStarLS': 193.6},
-                    {'event': 'Docked', 'StarSystem': 'Sol', 'StationName': 'Galileo', 'DistFromStarLS': 503.1})
-        t = c.categories()['statistics']['Travel']
-        self.assertEqual(sol.fmt_near(t['Closest_To_Sol']), '193.6 ls')
+        self.assertEqual(sol.fmt_near(self._closest((0, self.SOL), (10, self.NEAR), (12, self.LAND),
+                                                    (16, self.TICK), (18, self.TICK))), '193.6 ls')
+        c = self._c((0, self.SOL), (10, self.NEAR), (12, self.LAND), (14, self.TICK))
+        self.assertEqual(c.reach._landed and c.reach.closest, None, 'not yet five minutes by the journal')
+        self.assertIsNotNone(c.categories()['statistics']['Travel']['Closest_To_Sol'],
+                             'nothing after the landing: five minutes by the clock')
         self.assertEqual(sol.fmt_near(1e-12), '9 km')
         self.assertEqual(sol.fmt_near(4.377), '4.38 ly')
 
-    def test_ls_outside_sol_is_not_counted(self):
-        c = self._c({'event': 'FSDJump', 'StarSystem': 'Lave', 'StarPos': [75.75, 48.75, 70.75]},
-                    {'event': 'Docked', 'StarSystem': 'Lave', 'StationName': 'Lave Station', 'DistFromStarLS': 300})
-        self.assertAlmostEqual(c.categories()['statistics']['Travel']['Closest_To_Sol'], 114.5, places=0)
+    def test_no_dock_or_landing_no_count(self):
+        self.assertIsNone(self._closest((0, self.SOL), (10, self.NEAR), (30, self.TICK)))
+
+    def test_a_ship_lost_within_five_minutes_voids_it(self):
+        died = {'event': 'Died'}
+        self.assertIsNone(self._closest((0, self.SOL), (10, self.NEAR), (12, self.LAND), (14, died), (30, self.TICK)))
+        # the dock after a death counts only its own distance
+        self.assertAlmostEqual(
+            self._closest((0, self.SOL), (10, self.NEAR), (11, died), (12, self.DOCK), (30, self.TICK)),
+            503.1 / 31557600)
+
+    def test_dying_on_foot_loses_no_ship(self):
+        self.assertIsNotNone(self._closest(
+            (0, self.SOL), (10, self.NEAR), (12, self.LAND),
+            (13, {'event': 'Disembark', 'SRV': False, 'Taxi': False, 'OnPlanet': True}),
+            (14, {'event': 'Died'}), (30, self.TICK)))
+
+    def test_a_restart_before_landing_voids_it(self):
+        for brk in ({'event': 'Shutdown'}, {'event': 'LoadGame', 'Commander': 'X'},
+                    {'event': 'Fileheader', 'part': 1}):
+            self.assertIsNone(self._closest((0, self.SOL), (10, self.NEAR), (11, brk),
+                                            (20, self.LAND), (30, self.TICK)), brk)
+        self.assertIsNotNone(self._closest((0, self.SOL), (10, self.NEAR), (11, {'event': 'Fileheader', 'part': 2}),
+                                           (20, self.LAND), (30, self.TICK)), 'a continuation file')
+
+    def test_location_after_a_restart_is_no_close_point(self):
+        loc = {'event': 'Location', 'StarSystem': 'Sol', 'StarPos': [0, 0, 0], 'Docked': False,
+               'DistFromStarLS': 0.5}
+        self.assertIsNone(self._closest((0, loc), (1, self.LAND), (30, self.TICK)))
+
+    def test_leaving_the_system_before_landing_voids_it(self):
+        c = self._c((0, self.SOL), (10, self.NEAR),
+                    (12, {'event': 'FSDJump', 'StarSystem': 'Lave', 'StarPos': [75.75, 48.75, 70.75]}),
+                    (20, {'event': 'Docked', 'StarSystem': 'Lave', 'StationName': 'Lave Station'}),
+                    (30, self.TICK))
+        self.assertAlmostEqual(c.reach.closest, 114.5, places=0, msg='only Lave, where it docked')
 
     def test_travel_rides_with_frontiers_statistics(self):
-        c = self._c({'event': 'Statistics', 'Combat': {'Bounties_Claimed': 3}},
-                    {'event': 'Location', 'StarSystem': 'Sol', 'StarPos': [0, 0, 0], 'DistFromStarLS': 0.0})
+        c = self._c((0, {'event': 'Statistics', 'Combat': {'Bounties_Claimed': 3}}),
+                    (1, self.SOL), (2, self.DOCK), (9, self.TICK))
         stats = c.categories()['statistics']
         self.assertEqual(stats['Combat'], {'Bounties_Claimed': 3})
-        self.assertEqual(stats['Travel']['Closest_To_Sol'], 0.0)
+        self.assertAlmostEqual(stats['Travel']['Closest_To_Sol'], 503.1 / 31557600)
         self.assertIn('Travel', spec.SPEC['statistics_sections'])
         self.assertIn('Travel.Closest_To_Sol', spec.SPEC['statistics_may_fall'])
-        for e in ('SupercruiseExit', 'ApproachSettlement'):
+        for e in ('SupercruiseExit', 'ApproachSettlement', 'Touchdown', 'Died', 'Embark'):
             self.assertIn(e, EVENTS)
 
 

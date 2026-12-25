@@ -1,13 +1,14 @@
 # EDCMDR-core CHANGELOG
 
-Last updated: 20261224
+Last updated: 20261223
 
 ---
 
-## Released in 20261224
+## Unreleased
 
 ### Added: furthest from and closest to Sol
-- `statistics` carries a section of its own, `Travel`, beside Frontier's: `Furthest_From_Sol` and `Closest_To_Sol`, in light years. Between systems it is the arrival star's distance from Sol; inside Sol, the distance from the Sun itself, from `DistFromStarLS` (Location, Docked, SupercruiseExit, ApproachSettlement), so a close pass shows in light seconds, kilometres or metres. `edcmdr_core.sol` holds the reckoning and `fmt_near`, the smallest unit that reads well.
+- `statistics` carries a section of its own, `Travel`, beside Frontier's: `Furthest_From_Sol` and `Closest_To_Sol`, in light years. Between systems it is the arrival star's distance from Sol; inside Sol, the distance from the Sun itself, from `DistFromStarLS` (Docked, SupercruiseExit, ApproachSettlement), so a close pass shows in light seconds, kilometres or metres.
+- `Closest_To_Sol` counts only a point the commander lived through: they docked or touched down after it, in the same system and session (no new journal, LoadGame or Shutdown between; a continuation file is the same session), and lost no ship within five minutes of it. Dying on foot or in an SRV loses no ship. Location, which follows a restart or a respawn, gives no close point. Core now reads Touchdown, Died, Disembark, Embark and the SRV launch and dock events for this. `edcmdr_core.sol` holds the reckoning and `fmt_near`, the smallest unit that reads well.
 - The protocol spec lists `Travel` among the statistics sections, and `Travel.Closest_To_Sol` among those that may fall. Needs the server's matching spec first.
 
 ---
