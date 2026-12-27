@@ -1,10 +1,10 @@
 # EDCMDR-core CHANGELOG
 
-Last updated: 20261224
+Last updated: 20261226
 
 ---
 
-## Unreleased
+## Released in 20261226
 
 ### Changed: the events switch is EDCMDR Competition
 - `LABELS['events']` reads **EDCMDR Competition**, and `EVENTS_HELP` says it is required for EDCMDR Contests (site-run, with rewards, every verified commander with it on entered) and Squad Goals. The `events` pref, its default (on) and `SquadEvents` in `to_flat()` / `from_flat()` are unchanged. Needs the server's contests.
