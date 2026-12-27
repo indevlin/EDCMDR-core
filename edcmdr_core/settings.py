@@ -24,14 +24,16 @@ LABELS = {
     'carriers': 'Fleet carrier and squadron carrier',
     'engineering': 'Engineers', 'powerplay': 'Powerplay', 'squadron': 'Squadron and rank',
     'portrait': 'Codex portrait', 'presence': 'Show when I am in game',
-    'events': "Take part in my squadron's events",
+    'events': 'EDCMDR Competition',
 }
 
 #: What the events switch means, for a host's Sharing page.
-EVENTS_HELP = ("Your squadron's leader can run Squad Goals: mining, bounty, combat bond, trade or construction "
-               "events. Taking part, ED Commanders reads your journal from Frontier for each event's days, using "
-               "your Frontier sign-in, and counts only what Frontier confirms. Standings are shown only to your "
-               "squadron and invited commanders, never on the website. Off, you count in no event.")
+EVENTS_HELP = ("Required for EDCMDR Contests and Squad Goals. Contests are run by edcmdr.com, with rewards, for a "
+               "leaderboard record or for the most of something within set times; every verified commander with "
+               "this on is entered. Squad Goals are your squadron leader's events, shown only to your squadron "
+               "and invited commanders. For either, ED Commanders reads your journal from Frontier for the days "
+               "they cover, using your Frontier sign-in, and counts only what Frontier confirms. Off, you count in "
+               "no contest or event.")
 
 
 def default_prefs() -> dict:

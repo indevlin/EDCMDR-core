@@ -4,6 +4,13 @@ Last updated: 20261224
 
 ---
 
+## Unreleased
+
+### Changed: the events switch is EDCMDR Competition
+- `LABELS['events']` reads **EDCMDR Competition**, and `EVENTS_HELP` says it is required for EDCMDR Contests (site-run, with rewards, every verified commander with it on entered) and Squad Goals. The `events` pref, its default (on) and `SquadEvents` in `to_flat()` / `from_flat()` are unchanged. Needs the server's contests.
+
+---
+
 ## Released in 20261224
 
 ### Added: furthest from and closest to Sol
