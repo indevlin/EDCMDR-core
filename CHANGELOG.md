@@ -4,6 +4,13 @@ Last updated: 20261226
 
 ---
 
+## Unreleased
+
+### Added: ship specs in `fleet`
+- Each ship carries the Loadout's `hull_value`, `modules_value`, `mass` (UnladenMass) and `fuel` (`[main, reserve]`); each module its `on`, `priority`, `value` and `health`, and its engineering `mods`: Frontier's engineered values as `[label, value, original]`, numeric ones only, up to `limits.eng_mods`. The site calculates ship totals from them. Spec synced from the server (new limit `eng_mods`).
+
+---
+
 ## Released in 20261226
 
 ### Changed: the events switch is EDCMDR Competition

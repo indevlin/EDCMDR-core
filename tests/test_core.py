@@ -628,7 +628,38 @@ class TestState(unittest.TestCase):
         self.assertEqual(ships[0]['type_name'], 'Mandalay')
         engs = [m['eng'] for s in cats['fleet']['ships'] for m in s['modules'] if m['eng']]
         for e in engs:
-            self.assertEqual(set(e), {'blueprint', 'level', 'quality', 'experimental', 'effect'})
+            self.assertEqual(set(e), {'blueprint', 'level', 'quality', 'experimental', 'effect', 'mods'})
+            self.assertIsInstance(e['mods'], list)
+
+    def test_loadout_specs(self):
+        """What EDSY needs to calculate a ship: power, priority, value, health, engineered values,
+        and the ship's mass, fuel and value split, as the Loadout states them."""
+        c = Commander('F1')
+        c.handle(_ev('Commander', FID='F1', Name='X'))
+        c.handle(_ev('Loadout', Ship='mediumsmuggler01', ShipID=52, ShipName='BAD PENNY', ShipIdent='CH-BP1',
+                     HullValue=100, ModulesValue=1047219, HullHealth=1.0, UnladenMass=484.850006, CargoCapacity=272,
+                     MaxJumpRange=44.589005, FuelCapacity={'Main': 32.0, 'Reserve': 0.63}, Rebuy=52361,
+                     Modules=[{'Slot': 'LargeHardpoint1', 'Item': 'hpt_multicannon_gimbal_large', 'On': False,
+                               'Priority': 2, 'AmmoInClip': 90, 'AmmoInHopper': 2100, 'Health': 1.0},
+                              {'Slot': 'TinyHardpoint2', 'Item': 'hpt_scanjammer', 'On': True, 'Priority': 0,
+                               'Health': 1.0, 'Value': 803469},
+                              {'Slot': 'MainEngines', 'Item': 'int_engine_size6_class5', 'On': True, 'Priority': 0,
+                               'Health': 1.0, 'Engineering': {
+                                   'Engineer': 'Professor Palin', 'BlueprintName': 'Engine_Tuned', 'Level': 5,
+                                   'Quality': 1.0, 'ExperimentalEffect': 'special_engine_cooled',
+                                   'ExperimentalEffect_Localised': 'Thermal Spread',
+                                   'Modifiers': [{'Label': 'Mass', 'Value': 42.0, 'OriginalValue': 40.0, 'LessIsGood': 1},
+                                                 {'Label': 'DamageType', 'ValueStr': '$Thermal', 'LessIsGood': 0},
+                                                 {'Label': 'EngineOptPerformance', 'Value': 128.0,
+                                                  'OriginalValue': 100.0, 'LessIsGood': 0}]}}]))
+        s = c.categories()['fleet']['ships'][0]
+        self.assertEqual((s['hull_value'], s['modules_value'], s['mass'], s['fuel']),
+                         (100, 1047219, 484.850006, [32.0, 0.63]))
+        mc, jam, th = s['modules']
+        self.assertEqual((mc['on'], mc['priority'], mc['value'], mc['health']), (False, 2, None, 1.0))
+        self.assertEqual(jam['value'], 803469)
+        self.assertEqual(th['eng']['mods'], [['Mass', 42.0, 40.0], ['EngineOptPerformance', 128.0, 100.0]],
+                         'only the numeric values')
 
     def test_replaying_again_changes_nothing(self):
         """A host whose own startup replay repeats events already fed must end in the same state."""

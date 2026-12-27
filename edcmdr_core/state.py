@@ -77,6 +77,23 @@ def _gear_id(v) -> bool:
     return isinstance(v, int) and not isinstance(v, bool) and v > 0
 
 
+def _flag(v):
+    return v if isinstance(v, bool) else None
+
+
+def _eng_mods(rows) -> list:
+    """A module's engineered values as [label, value, original]; only the numeric ones."""
+    out = []
+    for r in rows if isinstance(rows, list) else []:
+        if not isinstance(r, dict):
+            continue
+        label, val, orig = r.get('Label'), r.get('Value'), r.get('OriginalValue')
+        if (isinstance(label, str) and isinstance(val, (int, float)) and not isinstance(val, bool)
+                and isinstance(orig, (int, float)) and not isinstance(orig, bool)):
+            out.append([label, val, orig])
+    return out[:SPEC['limits']['eng_mods']]
+
+
 def is_ship(t: str, sid) -> bool:
     return isinstance(sid, int) and 0 <= sid < MAX_SHIP_ID and bool(t) and not t.lower().endswith('_taxi')
 
@@ -503,8 +520,9 @@ class Commander:
     def _ship(self, sid: int, t: str) -> dict:
         s = self.ships.setdefault(sid, {'id': sid, 'type': t.lower(), 'type_name': ship_name(t), 'name': None,
                                         'ident': None, 'value': None, 'hull': None, 'rebuy': None, 'jump': None,
-                                        'cargo': None, 'system': None, 'market': None, 'modules': [],
-                                        'loadout': False})
+                                        'cargo': None, 'hull_value': None, 'modules_value': None,
+                                        'mass': None, 'fuel': None, 'system': None, 'market': None,
+                                        'modules': [], 'loadout': False})
         s['type'] = t.lower()
         s['type_name'] = ship_name(t)
         return s
@@ -545,12 +563,17 @@ class Commander:
             eng = None
             if isinstance(e, dict):
                 eng = {'blueprint': e.get('BlueprintName'), 'level': e.get('Level'), 'quality': e.get('Quality'),
-                       'experimental': e.get('ExperimentalEffect_Localised'), 'effect': e.get('ExperimentalEffect')}
-            mods.append({'slot': m['Slot'], 'item': m['Item'], 'eng': eng})
+                       'experimental': e.get('ExperimentalEffect_Localised'), 'effect': e.get('ExperimentalEffect'),
+                       'mods': _eng_mods(e.get('Modifiers'))}
+            mods.append({'slot': m['Slot'], 'item': m['Item'], 'eng': eng, 'on': _flag(m.get('On')),
+                         'priority': m.get('Priority'), 'value': m.get('Value'), 'health': m.get('Health')})
         hv, mv = ev.get('HullValue'), ev.get('ModulesValue')
+        fc = ev.get('FuelCapacity')
+        fuel = [fc.get('Main'), fc.get('Reserve')] if isinstance(fc, dict) else None
         s.update(name=ev.get('ShipName') or s['name'], ident=ev.get('ShipIdent') or s['ident'],
                  value=(hv or 0) + (mv or 0) if (hv or mv) else s['value'], hull=ev.get('HullHealth'), loadout=True,
-                 rebuy=ev.get('Rebuy'), jump=ev.get('MaxJumpRange'), cargo=ev.get('CargoCapacity'), modules=mods)
+                 rebuy=ev.get('Rebuy'), jump=ev.get('MaxJumpRange'), cargo=ev.get('CargoCapacity'), modules=mods,
+                 hull_value=hv, modules_value=mv, mass=ev.get('UnladenMass'), fuel=fuel)
         self.current = sid
 
     def _store_here(self, sid) -> None:

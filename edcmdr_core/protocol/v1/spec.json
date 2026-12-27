@@ -19,6 +19,7 @@
     "text_len": 64,
     "ships": 100,
     "modules": 120,
+    "eng_mods": 32,
     "suits": 50,
     "weapons": 100,
     "suit_loadouts": 40,
