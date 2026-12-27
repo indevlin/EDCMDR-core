@@ -632,7 +632,7 @@ class TestState(unittest.TestCase):
             self.assertIsInstance(e['mods'], list)
 
     def test_loadout_specs(self):
-        """What EDSY needs to calculate a ship: power, priority, value, health, engineered values,
+        """What the site needs to calculate a ship: power, priority, value, health, engineered values,
         and the ship's mass, fuel and value split, as the Loadout states them."""
         c = Commander('F1')
         c.handle(_ev('Commander', FID='F1', Name='X'))
