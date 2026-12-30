@@ -1,0 +1,104 @@
+"""What a commander shares: switches (spec shares) over the data categories, and the financial switch.
+
+share_categories names the categories each switch covers; a category is shared when any of its switches is on.
+statistics_groups puts statistics sections under combat and crime; every other section is under statistics.
+share_carriers names the switch each carrier type needs. Financial adds the credit figures of shared statistics
+(statistics_financial) and fleet (fleet_financial); carriers are shared whole, balances included.
+
+strip() takes out what prefs do not share, before anything is sent; the server applies the same rules.
+upgrade() reads prefs written before the switches (category keys, wealth) without sharing more than they did:
+statistics becomes statistics and combat; carriers both carrier switches; cmdr only when location, ranks and
+powerplay were all shared; crime and financial start off.
+"""
+import copy
+import re
+
+from .spec import SPEC
+
+_FIN = SPEC['statistics_financial']
+_FIN_RE = re.compile(_FIN['match'], re.I)
+_FIN_EXCEPT = frozenset(_FIN['except'])
+_GROUP = {s: g for g, secs in SPEC['statistics_groups'].items() for s in secs}
+_SWITCHES: dict[str, list[str]] = {}
+for _f, _cats in SPEC['share_categories'].items():
+    for _c in _cats:
+        _SWITCHES.setdefault(_c, []).append(_f)
+
+
+def legacy(p: dict) -> bool:
+    return 'financial' not in p
+
+
+def upgrade(p: dict) -> dict:
+    if not legacy(p):
+        return p
+    share, delay = p.get('share') or {}, p.get('delay') or {}
+
+    def on(c):
+        return bool(share.get(c))
+
+    def d(*cs):
+        return max(int(delay.get(c, 0) or 0) for c in cs)
+
+    out = {'share': {f: False for f in SPEC['shares']}, 'delay': {f: 0 for f in SPEC['shares']}}
+    for c in ('armory', 'portrait', 'engineering', 'fleet', 'squadron', 'statistics', 'presence'):
+        out['share'][c], out['delay'][c] = on(c), d(c)
+    out['share']['combat'], out['delay']['combat'] = on('statistics'), d('statistics')
+    out['share']['cmdr'] = on('location') and on('ranks') and on('powerplay')
+    out['delay']['cmdr'] = d('location', 'ranks', 'powerplay')
+    for f in ('fleet_carrier', 'squadron_carrier'):
+        out['share'][f], out['delay'][f] = on('carriers'), d('carriers')
+    out['presence'] = bool(p.get('presence')) or on('presence')
+    out['share']['presence'] = out['presence']
+    out['financial'] = False
+    out['name_history'] = bool(p.get('name_history'))
+    out['events'] = bool(p.get('events', True))
+    return out
+
+
+def switches(cat: str) -> list[str]:
+    return _SWITCHES.get(cat, [])
+
+
+def shared(prefs: dict, cat: str) -> bool:
+    if cat in SPEC['always_shared']:
+        return True
+    return any(prefs['share'].get(f) for f in switches(cat))
+
+
+def group(section: str) -> str:
+    return _GROUP.get(section, 'statistics')
+
+
+def financial(section: str, key: str) -> bool:
+    return f'{section}.{key}' not in _FIN_EXCEPT and bool(_FIN_RE.search(key))
+
+
+def strip(cat: str, data: dict, prefs: dict) -> dict:
+    """A category's data with what prefs do not share taken out."""
+    fin = bool(prefs.get('financial'))
+    if cat == 'statistics':
+        out = {}
+        for section, keys in data.items():
+            if not isinstance(keys, dict) or not prefs['share'].get(group(section)):
+                continue
+            kept = {k: v for k, v in keys.items() if fin or not financial(section, k)}
+            if kept:
+                out[section] = kept
+        return out
+    if cat == 'fleet' and not fin:
+        data = copy.deepcopy(data)
+        for s in data.get('ships') or []:
+            for f in SPEC['fleet_financial']:
+                if f.startswith('modules.'):
+                    for m in s.get('modules') or []:
+                        if f[8:] in m:
+                            m[f[8:]] = None
+                elif f in s:
+                    s[f] = None
+        return data
+    if cat == 'carriers':
+        need = SPEC['share_carriers']
+        return dict(data, carriers=[c for c in data.get('carriers') or []
+                                    if prefs['share'].get(need.get(c.get('type'), ''))])
+    return data

@@ -4,6 +4,17 @@ Last updated: 20261230
 
 ---
 
+## Unreleased
+
+### Changed: sharing by switch, and Financial
+- `SHAREABLE` is now the switches (spec `shares`) in the order hosts list them, alphabetical by name with presence last: armory, cmdr (CMDR PII: location, ranks, Powerplay), portrait, combat, crime, engineering, fleet, fleet_carrier, squadron, squadron_carrier, statistics, presence. `LABELS` names them, `HELP` says what each shares, `FINANCIAL_HELP` explains Financial; `UNDELAYED` is the switches with no delay.
+- `prefs['financial']` replaces `wealth` (flat key `Financial` replaces `Wealth`): credit figures of every shared section.
+- `edcmdr_core/sharing.py`: `shared()`, `strip()` and `upgrade()`. The publisher sends a category when any of its switches is on, stripped of what is not shared: statistics groups switched off, credit figures without Financial (`statistics_financial`, `fleet_financial`), carriers whose switch is off.
+- Prefs from before the switches, in `settings.json` or as flat `Share_<category>` / `Wealth` keys, are read through `upgrade()`: statistics becomes statistics and combat, carriers both carrier switches, cmdr only when location, ranks and powerplay were all on, crime and financial off.
+- Prefs changed by another host make the publisher send everything again, as a change made here does. Spec synced from the server.
+
+---
+
 ## Released in 20261230
 
 ### Added: more counts from the journals in `statistics`

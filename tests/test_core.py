@@ -90,27 +90,27 @@ class TestSettings(unittest.TestCase):
                                  'commanders': {'F1': {'integrations': {'inara': {'enabled': True}}}}}), encoding='utf-8')
         s = Settings(p)
         prefs = s.prefs('F1')
-        prefs['share']['ranks'] = True
+        prefs['share']['cmdr'] = True
         s.set_prefs('F1', prefs)
         d = json.loads(p.read_text(encoding='utf-8'))
         self.assertEqual(d['journal_dirs'], ['/x'])
         self.assertTrue(d['start_paused'])
         self.assertTrue(d['commanders']['F1']['integrations']['inara']['enabled'])
-        self.assertTrue(Settings(p).prefs('F1')['share']['ranks'])
+        self.assertTrue(Settings(p).prefs('F1')['share']['cmdr'])
 
     def test_flat_round_trip(self):
         from edcmdr_core.settings import from_flat, to_flat
         flat = to_flat(Settings(TMP / 'flat.json').prefs('F1'))
-        flat.update(Share_statistics=True, Delay_statistics=86400, Share_presence=True, Wealth=True,
-                    Delay_portrait=3600, Delay_ranks=7)
+        flat.update(Share_statistics=True, Delay_statistics=86400, Share_presence=True, Financial=True,
+                    Delay_portrait=3600, Delay_cmdr=7)
         p = from_flat(flat)
-        self.assertTrue(p['presence'] and p['share']['presence'], 'presence is a section and a flag')
-        self.assertTrue(p['wealth'])
+        self.assertTrue(p['presence'] and p['share']['presence'], 'presence is a switch and a flag')
+        self.assertTrue(p['financial'])
         self.assertEqual(p['delay']['portrait'], 0, 'portraits are never delayed')
-        self.assertEqual(p['delay']['ranks'], 0, 'unknown delay becomes none')
+        self.assertEqual(p['delay']['cmdr'], 0, 'unknown delay becomes none')
         self.assertEqual(to_flat(p), to_flat(from_flat(to_flat(p))))
-        flat['Share_statistics'] = False
-        self.assertFalse(from_flat(flat)['wealth'], 'net worth needs statistics')
+        self.assertEqual(sorted(k for k in to_flat(p) if not k.startswith(('Share_', 'Delay_'))),
+                         ['Financial', 'NameHistory', 'SquadEvents'])
 
     def test_sees_another_hosts_change(self):
         a, b = Settings(TMP / 'two.json'), Settings(TMP / 'two.json')
@@ -150,8 +150,65 @@ class TestSettings(unittest.TestCase):
 
     def test_bad_delay_dropped(self):
         s = Settings(TMP / 'delay.json')
-        s.set_prefs('F1', {'share': {'ranks': True}, 'delay': {'ranks': 7}})
-        self.assertEqual(s.prefs('F1')['delay']['ranks'], 0)
+        s.set_prefs('F1', {'share': {'cmdr': True}, 'delay': {'cmdr': 7}, 'financial': False})
+        self.assertEqual(s.prefs('F1')['delay']['cmdr'], 0)
+
+    def test_prefs_from_before_the_switches(self):
+        from edcmdr_core.settings import from_flat
+        s = Settings(TMP / 'legacy.json')
+        s.set_prefs('F1', {'share': {'statistics': True, 'ranks': True, 'location': True, 'carriers': True},
+                           'delay': {'statistics': 3600, 'ranks': 86400}, 'wealth': True, 'presence': False})
+        p = s.prefs('F1')
+        self.assertEqual(sorted(k for k, v in p['share'].items() if v),
+                         ['combat', 'fleet_carrier', 'squadron_carrier', 'statistics'],
+                         'crime starts off; CMDR PII needs location, ranks and powerplay all shared before')
+        self.assertFalse(p['financial'])
+        self.assertEqual(p['delay']['combat'], 3600)
+        f = from_flat({'Share_statistics': True, 'Share_location': True, 'Share_ranks': True, 'Share_powerplay': True,
+                       'Delay_ranks': 86400, 'Wealth': True, 'SquadEvents': False})
+        self.assertTrue(f['share']['cmdr'] and f['share']['combat'] and not f['share']['crime'])
+        self.assertEqual((f['delay']['cmdr'], f['financial'], f['events']), (86400, False, False))
+
+
+class TestSharing(unittest.TestCase):
+    """What is stripped before anything is sent."""
+
+    def prefs(self, *on, financial=False):
+        from edcmdr_core.settings import default_prefs
+        p = default_prefs()
+        for f in on:
+            p['share'][f] = True
+        p['financial'] = financial
+        return p
+
+    def test_statistics_by_group_and_financial(self):
+        from edcmdr_core import sharing
+        st = {'Combat': {'Bounties_Claimed': 3, 'Bounty_Hunting_Profit': 9}, 'Crime': {'Fines': 1},
+              'Crimes_Committed': {'onFoot_murder': 2}, 'Interdictions': {'Interdictions_Evaded': 1},
+              'Exploration': {'Systems_Visited': 5, 'Exploration_Profits': 8, 'Future_Profits': 1},
+              'Bank_Account': {'Current_Wealth': 100}}
+        got = sharing.strip('statistics', st, self.prefs('statistics', 'combat'))
+        self.assertEqual(got, {'Combat': {'Bounties_Claimed': 3}, 'Interdictions': {'Interdictions_Evaded': 1},
+                               'Exploration': {'Systems_Visited': 5}})
+        got = sharing.strip('statistics', st, self.prefs('crime', financial=True))
+        self.assertEqual(got, {'Crime': {'Fines': 1}, 'Crimes_Committed': {'onFoot_murder': 2}})
+        self.assertEqual(sharing.strip('statistics', st, self.prefs('statistics', financial=True))['Bank_Account'],
+                         {'Current_Wealth': 100})
+
+    def test_fleet_carriers_and_categories(self):
+        from edcmdr_core import sharing
+        fleet = {'current': 1, 'ships': [{'id': 1, 'name': 'A', 'value': 5, 'rebuy': 1, 'modules': [{'item': 'x', 'value': 2}]}]}
+        got = sharing.strip('fleet', fleet, self.prefs('fleet'))
+        self.assertEqual((got['ships'][0]['value'], got['ships'][0]['rebuy'], got['ships'][0]['modules'][0]['value']),
+                         (None, None, None))
+        self.assertEqual(fleet['ships'][0]['value'], 5, 'the host\'s own data is not changed')
+        carriers = {'carriers': [{'type': 'FleetCarrier', 'balance': 1}, {'type': 'SquadronCarrier', 'balance': 2}]}
+        got = sharing.strip('carriers', carriers, self.prefs('squadron_carrier'))
+        self.assertEqual(got['carriers'], [{'type': 'SquadronCarrier', 'balance': 2}], 'balance kept without financial')
+        p = self.prefs('cmdr')
+        self.assertTrue(all(sharing.shared(p, c) for c in ('location', 'ranks', 'powerplay')))
+        self.assertFalse(sharing.shared(p, 'statistics'))
+        self.assertTrue(sharing.shared(p, 'identity'))
 
 
 class TestSolReach(unittest.TestCase):
@@ -528,7 +585,7 @@ class Host(Publisher):
 
 
 class TestPublisher(Served):
-    def host(self, share=('ranks',), presence=False):
+    def host(self, share=('cmdr',), presence=False):
         s = Settings(TMP / f'pub-{time.time_ns()}.json')
         p = s.prefs('F9')
         for c in share:
@@ -908,7 +965,12 @@ class TestArmory(unittest.TestCase):
     def test_label(self):
         from edcmdr_core.settings import LABELS
         self.assertIn('armory', spec.SHAREABLE)
-        self.assertEqual(LABELS['armory'], 'Suits, weapons and loadouts')
+        self.assertEqual(LABELS['armory'], 'Armory')
+        from edcmdr_core.settings import HELP
+        names = [LABELS[f] for f in spec.SHAREABLE if f != 'presence']
+        self.assertEqual(names, sorted(names, key=str.lower), 'listed in alphabetical order')
+        self.assertEqual(spec.SHAREABLE[-1], 'presence')
+        self.assertEqual(set(HELP), set(spec.SHAREABLE))
 
 
 class TestFrontier(unittest.TestCase):

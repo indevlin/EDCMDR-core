@@ -28,7 +28,7 @@ from typing import Callable
 
 from typing import Mapping, Protocol
 
-from . import keys
+from . import keys, sharing
 from .proto import Client, ProtoError, describe
 from .settings import Settings
 from .single import PublisherLock
@@ -654,6 +654,10 @@ class Publisher:
             pd = digest(prefs)
             if r.prefs_sent != pd:
                 r.note(self.client.push(key, fid, 'prefs', prefs))
+                if r.prefs_sent is not None:
+                    # Changed here or by another host: what is shared may have grown, so send it all again.
+                    r.sent.clear()
+                    r.next_ok.clear()
                 r.prefs_sent = pd
             self._snapshot(c, r, key, prefs, now)
             self._presence(c, r, key, prefs, now)
@@ -698,10 +702,9 @@ class Publisher:
     def _snapshot(self, c: View, r: Runtime, key, prefs: dict, now: float) -> None:
         cats = {}
         for cat, data in c.categories().items():
-            if cat not in SPEC['snapshot_categories']:
+            if cat not in SPEC['snapshot_categories'] or not sharing.shared(prefs, cat):
                 continue
-            if cat not in SPEC['always_shared'] and not prefs['share'].get(cat):
-                continue
+            data = sharing.strip(cat, data, prefs)
             d = digest(data)
             if r.sent.get(cat) == d:
                 continue

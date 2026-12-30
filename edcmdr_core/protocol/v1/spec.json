@@ -7,6 +7,24 @@
   "categories": ["identity", "presence", "location", "ranks", "statistics", "fleet", "armory", "carriers", "engineering", "powerplay", "squadron", "portrait"],
   "snapshot_categories": ["identity", "location", "ranks", "statistics", "fleet", "armory", "carriers", "engineering", "powerplay", "squadron"],
   "always_shared": ["identity"],
+  "shares": ["armory", "cmdr", "portrait", "combat", "crime", "engineering", "fleet", "fleet_carrier", "squadron",
+             "squadron_carrier", "statistics", "presence"],
+  "share_categories": {
+    "armory": ["armory"], "cmdr": ["location", "ranks", "powerplay"], "portrait": ["portrait"],
+    "combat": ["statistics"], "crime": ["statistics"], "engineering": ["engineering"], "fleet": ["fleet"],
+    "fleet_carrier": ["carriers"], "squadron": ["squadron"], "squadron_carrier": ["carriers"],
+    "statistics": ["statistics"], "presence": ["presence"]
+  },
+  "share_carriers": {"FleetCarrier": "fleet_carrier", "SquadronCarrier": "squadron_carrier"},
+  "statistics_groups": {
+    "combat": ["Combat", "TG_ENCOUNTERS", "CQC", "Kills", "Interdictions"],
+    "crime": ["Crime", "Smuggling", "Crimes_Committed"]
+  },
+  "statistics_financial": {
+    "match": "Profit|Credits|Wealth|Spent|Value|Payout|Reward|Wages|Transaction|Bount|Fine|Salvage|MercCoins|Cost|Donation|pfb_(total|highest)|highestcontribution|Total$|SPEND",
+    "except": ["Combat.Bounties_Claimed", "Combat.ConflictZone_Total", "Crime.Bounties_Received", "Crime.Fines", "Crime.PP2_Bounties_Received", "Crime.PP2_Fines", "Crime.Piracy_Demands_Total", "Crime.Turrets_Total", "FLEETCARRIER.FLEETCARRIER_EXPORT_TOTAL", "FLEETCARRIER.FLEETCARRIER_IMPORT_TOTAL", "FLEETCARRIER.FLEETCARRIER_REARM_TOTAL", "FLEETCARRIER.FLEETCARRIER_REFUEL_TOTAL", "FLEETCARRIER.FLEETCARRIER_REPAIRS_TOTAL", "Multicrew.Multicrew_Fighter_Time_Total", "Multicrew.Multicrew_Gunner_Time_Total", "Multicrew.Multicrew_Time_Total", "Squadron.Squadron_Leaderboard_aegis_highestcontribution", "Squadron.Squadron_Leaderboard_bgs_highestcontribution", "Squadron.Squadron_Leaderboard_colonisation_contribution_highestcontribution", "Squadron.Squadron_Leaderboard_combat_highestcontribution", "Squadron.Squadron_Leaderboard_cqc_highestcontribution", "Squadron.Squadron_Leaderboard_operationscore_highestcontribution", "Squadron.Squadron_Leaderboard_powerplay_highestcontribution"]
+  },
+  "fleet_financial": ["value", "rebuy", "hull_value", "modules_value", "modules.value"],
   "delays": [0, 3600, 43200, 86400, 604800],
   "limits": {
     "body_bytes": 1048576,
@@ -46,7 +64,6 @@
     "Trading.Average_Profit", "Smuggling.Average_Profit", "Travel.Closest_To_Sol",
     "Interdictions.*", "Missions.*", "Discoveries.*", "Deaths.*", "Crimes_Committed.*", "Kills.*"
   ],
-  "statistics_wealth": ["Bank_Account.Current_Wealth"],
   "game_modes": ["Open", "Group", "Solo", "Unknown"],
   "powers": [
     "Aisling Duval", "Archon Delaine", "Arissa Lavigny-Duval", "Denton Patreus", "Edmund Mahon",
