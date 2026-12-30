@@ -1,10 +1,10 @@
 # EDCMDR-core CHANGELOG
 
-Last updated: 20261227
+Last updated: 20261230
 
 ---
 
-## Unreleased
+## Released in 20261230
 
 ### Added: interdiction counts in `statistics`
 - New section `Interdictions`, counted from the journal events read: `Interdictions_Succeeded` and `Interdictions_Failed` (Interdiction, by Success), `Interdictions_Evaded` (EscapeInterdiction), `Interdictions_Lost` and `Interdictions_Submitted` (Interdicted, by Submitted). An event fed twice counts once. Spec synced from the server.
