@@ -36,12 +36,14 @@
   "statistics_sections": [
     "Bank_Account", "Combat", "Crime", "Smuggling", "Trading", "Mining", "Exploration",
     "Passengers", "Search_And_Rescue", "Squadron", "TG_ENCOUNTERS", "Crafting", "Crew",
-    "Multicrew", "Material_Trader_Stats", "CQC", "FLEETCARRIER", "Exobiology", "Travel"
+    "Multicrew", "Material_Trader_Stats", "CQC", "FLEETCARRIER", "Exobiology", "Travel", "Interdictions"
   ],
   "statistics_may_fall": [
     "Bank_Account.Current_Wealth", "Bank_Account.Owned_Ship_Count", "Bank_Account.Suits_Owned",
     "Bank_Account.Weapons_Owned", "Bank_Account.MercCoins_Current", "Crime.Notoriety", "Crime.Fines",
-    "Trading.Average_Profit", "Smuggling.Average_Profit", "Travel.Closest_To_Sol"
+    "Trading.Average_Profit", "Smuggling.Average_Profit", "Travel.Closest_To_Sol",
+    "Interdictions.Interdictions_Succeeded", "Interdictions.Interdictions_Failed", "Interdictions.Interdictions_Evaded",
+    "Interdictions.Interdictions_Lost", "Interdictions.Interdictions_Submitted"
   ],
   "statistics_wealth": ["Bank_Account.Current_Wealth"],
   "game_modes": ["Open", "Group", "Solo", "Unknown"],

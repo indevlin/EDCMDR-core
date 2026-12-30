@@ -4,6 +4,13 @@ Last updated: 20261227
 
 ---
 
+## Unreleased
+
+### Added: interdiction counts in `statistics`
+- New section `Interdictions`, counted from the journal events read: `Interdictions_Succeeded` and `Interdictions_Failed` (Interdiction, by Success), `Interdictions_Evaded` (EscapeInterdiction), `Interdictions_Lost` and `Interdictions_Submitted` (Interdicted, by Submitted). An event fed twice counts once. Spec synced from the server.
+
+---
+
 ## Released in 20261227
 
 ### Added: ship specs in `fleet`

@@ -240,6 +240,42 @@ class TestSolReach(unittest.TestCase):
             self.assertIn(e, EVENTS)
 
 
+class TestInterdictions(unittest.TestCase):
+    """Interdiction counts, sent as statistics section Interdictions: Frontier's statistics have none."""
+
+    def _c(self, *events):
+        c = Commander('F1')
+        for i, ev in enumerate(events):
+            c.handle(dict(ev, timestamp=f'2026-01-01T00:{i:02d}:00Z'))
+        return c
+
+    def test_each_outcome_is_counted(self):
+        c = self._c({'event': 'Interdiction', 'Success': True, 'Interdicted': 'A', 'IsPlayer': False},
+                    {'event': 'Interdiction', 'Success': True, 'Interdicted': 'B', 'IsPlayer': False},
+                    {'event': 'Interdiction', 'Success': False, 'Interdicted': 'C', 'IsPlayer': False},
+                    {'event': 'EscapeInterdiction', 'Interdictor': 'D', 'IsPlayer': False},
+                    {'event': 'Interdicted', 'Submitted': False, 'Interdictor': 'E', 'IsPlayer': False},
+                    {'event': 'Interdicted', 'Submitted': True, 'Interdictor': 'F', 'IsPlayer': False},
+                    {'event': 'Interdicted', 'Submitted': True, 'Interdictor': 'G', 'IsPlayer': False})
+        self.assertEqual(c.categories()['statistics']['Interdictions'],
+                         {'Interdictions_Succeeded': 2, 'Interdictions_Failed': 1, 'Interdictions_Evaded': 1,
+                          'Interdictions_Lost': 1, 'Interdictions_Submitted': 2})
+        self.assertIn('Interdictions', spec.SPEC['statistics_sections'])
+        for k in c.categories()['statistics']['Interdictions']:
+            self.assertIn('Interdictions.' + k, spec.SPEC['statistics_may_fall'], 'journals can be deleted')
+        for e in ('Interdiction', 'Interdicted', 'EscapeInterdiction'):
+            self.assertIn(e, EVENTS)
+
+    def test_an_event_fed_twice_counts_once_and_none_sends_nothing(self):
+        ev = {'event': 'EscapeInterdiction', 'Interdictor': 'D', 'timestamp': '2026-01-01T00:00:00Z'}
+        c = Commander('F1')
+        c.handle(dict(ev))
+        c.handle(dict(ev))
+        self.assertEqual(c.categories()['statistics']['Interdictions']['Interdictions_Evaded'], 1)
+        c = self._c({'event': 'Statistics', 'Combat': {'Bounties_Claimed': 3}})
+        self.assertNotIn('Interdictions', c.categories()['statistics'])
+
+
 class Fake(BaseHTTPRequestHandler):
     mode = 'ok'
     log: list = []

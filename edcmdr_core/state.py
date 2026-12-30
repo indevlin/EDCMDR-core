@@ -34,8 +34,12 @@ EVENTS = frozenset({
     'CarrierDockingPermission', 'CarrierNameChange', 'CarrierDecommission', 'CarrierCancelDecommission',
     'BuySuit', 'SellSuit', 'UpgradeSuit', 'BuyWeapon', 'SellWeapon', 'UpgradeWeapon', 'SuitLoadout',
     'SwitchSuitLoadout', 'CreateSuitLoadout', 'DeleteSuitLoadout', 'RenameSuitLoadout', 'LoadoutEquipModule',
-    'LoadoutRemoveModule',
+    'LoadoutRemoveModule', 'Interdiction', 'Interdicted', 'EscapeInterdiction',
 }) | (sol.EVENTS - {'Fileheader'})
+
+#: The Interdictions statistics section, counted from the journals read (Frontier's statistics have none).
+INTERDICTION_KEYS = ('Interdictions_Succeeded', 'Interdictions_Failed', 'Interdictions_Evaded',
+                     'Interdictions_Lost', 'Interdictions_Submitted')
 
 
 def rank_title(rank, name):
@@ -107,6 +111,8 @@ class Commander:
         self.last_event = 0.0
         self.ranks = {'rank': {}, 'progress': {}, 'reputation': {}}
         self.statistics: dict = {}
+        self.interdictions: dict[str, int] = {}
+        self._interdiction_seen: set = set()
         self.reach = sol.Reach()
         self.squadron: dict | None = None
         self.powerplay: dict | None = None
@@ -178,6 +184,24 @@ class Commander:
     def _e_Statistics(self, ev):
         self.statistics = {k: {kk: vv for kk, vv in v.items() if isinstance(vv, (int, float)) and vv >= 0}
                            for k, v in ev.items() if k in STAT_SECTIONS and isinstance(v, dict)}
+
+    def _interdiction(self, ev, key: str) -> None:
+        # A host may feed the same event twice (a journal read again); each counts once.
+        mark = (ev.get('timestamp'), ev.get('event'), ev.get('Interdictor') or ev.get('Interdicted'),
+                ev.get('Success'), ev.get('Submitted'))
+        if mark in self._interdiction_seen:
+            return
+        self._interdiction_seen.add(mark)
+        self.interdictions[key] = self.interdictions.get(key, 0) + 1
+
+    def _e_Interdiction(self, ev):
+        self._interdiction(ev, 'Interdictions_Succeeded' if ev.get('Success') else 'Interdictions_Failed')
+
+    def _e_Interdicted(self, ev):
+        self._interdiction(ev, 'Interdictions_Submitted' if ev.get('Submitted') else 'Interdictions_Lost')
+
+    def _e_EscapeInterdiction(self, ev):
+        self._interdiction(ev, 'Interdictions_Evaded')
 
     def _e_SquadronStartup(self, ev):
         self.squadron = {'id': ev.get('SquadronID'), 'name': ev.get('SquadronName'), 'rank': ev.get('CurrentRank'),
@@ -622,8 +646,10 @@ class Commander:
             out['ranks'] = self.ranks
         self.reach.settle()
         travel = self.reach.stats()
-        if self.statistics or travel:
-            out['statistics'] = dict(self.statistics, **({'Travel': travel} if travel else {}))
+        inter = {k: self.interdictions.get(k, 0) for k in INTERDICTION_KEYS} if self.interdictions else None
+        if self.statistics or travel or inter:
+            out['statistics'] = dict(self.statistics, **({'Travel': travel} if travel else {}),
+                                     **({'Interdictions': inter} if inter and 'Interdictions' in STAT_SECTIONS else {}))
         if self.squadron is not None or self.loaded:
             out['squadron'] = self.squadron or {'id': None, 'name': None, 'rank': None, 'rank_name': None}
         if self.powerplay is not None:
