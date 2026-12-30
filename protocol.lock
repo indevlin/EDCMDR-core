@@ -2,5 +2,5 @@
   "server_repo": "EDCMDR",
   "server_path": "protocol/v1/spec.json",
   "path": "edcmdr_core/protocol/v1/spec.json",
-  "sha256": "e3ad35b7cdf27d0eaceb3671b51e92bba8cdaa2a5b2a35941b32d94038839df0"
+  "sha256": "e9b712e921ce6caaaaf2743359fa12005044dc476b54124d9326bba2cbb2c65f"
 }

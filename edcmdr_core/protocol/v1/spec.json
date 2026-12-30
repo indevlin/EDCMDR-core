@@ -1,9 +1,9 @@
 {
   "protocol": 1,
   "kinds": ["enroll", "verify-start", "verify-poll", "verify-finish", "prefs", "snapshot", "presence", "portrait", "squadron", "forget",
-                "events", "event-admin", "event-join", "event-sync"],
+                "events", "event-admin", "event-join", "event-sync", "confirm"],
   "kinds_live": ["enroll", "verify-start", "verify-poll", "verify-finish", "prefs", "snapshot", "presence", "portrait", "squadron", "forget",
-                "events", "event-admin", "event-join", "event-sync"],
+                "events", "event-admin", "event-join", "event-sync", "confirm"],
   "categories": ["identity", "presence", "location", "ranks", "statistics", "fleet", "armory", "carriers", "engineering", "powerplay", "squadron", "portrait"],
   "snapshot_categories": ["identity", "location", "ranks", "statistics", "fleet", "armory", "carriers", "engineering", "powerplay", "squadron"],
   "always_shared": ["identity"],
@@ -36,14 +36,15 @@
   "statistics_sections": [
     "Bank_Account", "Combat", "Crime", "Smuggling", "Trading", "Mining", "Exploration",
     "Passengers", "Search_And_Rescue", "Squadron", "TG_ENCOUNTERS", "Crafting", "Crew",
-    "Multicrew", "Material_Trader_Stats", "CQC", "FLEETCARRIER", "Exobiology", "Travel", "Interdictions"
+    "Multicrew", "Material_Trader_Stats", "CQC", "FLEETCARRIER", "Exobiology", "Travel", "Interdictions",
+    "Missions", "Discoveries", "Deaths", "Crimes_Committed", "Kills"
   ],
+  "statistics_counted": ["Travel", "Interdictions", "Missions", "Discoveries", "Deaths", "Crimes_Committed", "Kills"],
   "statistics_may_fall": [
     "Bank_Account.Current_Wealth", "Bank_Account.Owned_Ship_Count", "Bank_Account.Suits_Owned",
     "Bank_Account.Weapons_Owned", "Bank_Account.MercCoins_Current", "Crime.Notoriety", "Crime.Fines",
     "Trading.Average_Profit", "Smuggling.Average_Profit", "Travel.Closest_To_Sol",
-    "Interdictions.Interdictions_Succeeded", "Interdictions.Interdictions_Failed", "Interdictions.Interdictions_Evaded",
-    "Interdictions.Interdictions_Lost", "Interdictions.Interdictions_Submitted"
+    "Interdictions.*", "Missions.*", "Discoveries.*", "Deaths.*", "Crimes_Committed.*", "Kills.*"
   ],
   "statistics_wealth": ["Bank_Account.Current_Wealth"],
   "game_modes": ["Open", "Group", "Solo", "Unknown"],
@@ -91,7 +92,7 @@
     "rate": 429,
     "not-implemented": 501,
     "server": 500, "unconfigured": 503, "maintenance": 503,
-    "not-member": 403,
+    "not-member": 403, "not-verified": 403,
     "no-event": 404,
     "invite": 403,
     "unknown-system": 422, "unknown-commodity": 422,

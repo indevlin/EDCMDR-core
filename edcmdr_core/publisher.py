@@ -10,6 +10,9 @@ one is open or settling and frontier_token(fid) gives a token, has the server re
 (event-sync). events_of(fid) is the last reply; event_admin() and event_join() are the leader's and an invitee's
 calls.
 
+Confirmation: when a reply carries confirm, the engine pushes confirm with frontier_token(fid) and the server
+checks the figures it holds against Frontier's journal; snapshot() gives confirmed and confirm_note.
+
 One sign-in: with auto_verify on (the default), an enrolled commander who is not verified yet is verified
 with frontier_token(fid), the host's own Frontier sign-in, with no browser (verify-finish, direct).
 verify_with_token() does the same on request, and also takes over a commander another installation holds.
@@ -52,6 +55,8 @@ BACKOFF_MIN, BACKOFF_MAX = 30, 900
 EVENTS_EVERY = 900
 AUTO_VERIFY_EVERY = 6 * 3600
 SYNC_EVERY = int(SPEC.get('event_limits', {}).get('sync_gap_s', 1800))
+#: Seconds between confirm pushes when the server gives no wait.
+CONFIRM_EVERY = 1800
 
 
 def digest(v) -> str:
@@ -91,11 +96,17 @@ class Runtime:
         self.sync_note: str | None = None
         self.sync_at = 0.0
         self.auto_verify_next = 0.0
+        self.confirm_due = False
+        self.confirm_next = 0.0
+        self.confirm_note: str | None = None
+        self.confirmed: dict | None = None
 
     def note(self, j: dict) -> dict:
         """Take verified and leader_of from a reply that carries them."""
         if 'verified' in j:
             self.verified = bool(j['verified'])
+        if 'confirm' in j:
+            self.confirm_due = bool(j['confirm'])
         if 'squadron_refresh' in j:
             self.sq_refresh = bool(j['squadron_refresh'])
             if not self.sq_refresh:
@@ -455,6 +466,41 @@ class Publisher:
             r.sync_next = now + SYNC_EVERY
             log.warning('squad goals sync: %s', describe(e))
 
+    def _confirm(self, fid: str, r: Runtime, key, now: float) -> None:
+        """When the server asks, hand it a Frontier token to check the figures it has against Frontier's journal."""
+        if not r.verified or not r.confirm_due or now < r.confirm_next:
+            return
+        token = self.frontier_token(fid)
+        if not token:
+            r.confirm_note = 'Sign in to Frontier to have your figures confirmed.'
+            r.confirm_next = now + 600
+            return
+        try:
+            j = r.note(self.client.push(key, fid, 'confirm', {'access_token': token}))
+            r.confirm_note = None
+            r.confirm_next = now + 60
+            if j.get('checked'):
+                r.confirmed = {'at': now, 'confirmed': list(j.get('confirmed') or []),
+                               'unconfirmed': list(j.get('unconfirmed') or [])}
+        except ProtoError as e:
+            if e.code == 'rate':
+                wait = e.extra.get('retry_after')
+                r.confirm_next = now + (wait if isinstance(wait, int) else CONFIRM_EVERY)
+                return
+            if e.code == 'upstream' and e.extra.get('signin'):
+                r.confirm_note = 'Frontier refused the sign-in: sign in to Frontier again to have your figures confirmed.'
+            elif e.code in ('net', 'reply', 'server', 'maintenance', 'upstream'):
+                r.confirm_next = now + 600
+                return
+            elif e.code == 'frontier':
+                r.confirm_note = 'Frontier refused the sign-in: sign in to Frontier again to have your figures confirmed.'
+            elif e.code == 'different-commander':
+                r.confirm_note = 'The Frontier sign-in is for another commander.'
+            else:
+                r.confirm_note = str(e)
+            r.confirm_next = now + CONFIRM_EVERY
+            log.warning('confirm: %s', describe(e))
+
     def forget(self, fid: str) -> str | None:
         """Ask the server to delete this commander; on success drop the local key and settings."""
         with self.lock:
@@ -496,6 +542,7 @@ class Publisher:
                            'leader_of': r.leader_of, 'leader_squadron': r.leader_squadron,
                            'squadron_stale': r.sq_stale,
                            'events': r.events, 'events_note': r.sync_note,
+                           'confirmed': r.confirmed, 'confirm_note': r.confirm_note,
                            'pub_id': r.pub_id, 'blocked': r.blocked, 'error': r.error, 'last_push': r.last_push,
                            'verify': r.verify_note[0] if r.verify_note and r.verify_note[1] > time.time() else None,
                            'in_game': bool(self.presence_of(fid).get('in_game'))})
@@ -613,6 +660,7 @@ class Publisher:
             self._squadron_refresh(fid, r, key, now)
             self._auto_verify(fid, c, r, now)
             self._squad(fid, r, key, prefs, now)
+            self._confirm(fid, r, key, now)
             r.error = None
         except ProtoError as e:
             if e.code in ('claimed', 'not-enrolled'):

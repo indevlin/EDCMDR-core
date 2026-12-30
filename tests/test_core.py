@@ -261,8 +261,7 @@ class TestInterdictions(unittest.TestCase):
                          {'Interdictions_Succeeded': 2, 'Interdictions_Failed': 1, 'Interdictions_Evaded': 1,
                           'Interdictions_Lost': 1, 'Interdictions_Submitted': 2})
         self.assertIn('Interdictions', spec.SPEC['statistics_sections'])
-        for k in c.categories()['statistics']['Interdictions']:
-            self.assertIn('Interdictions.' + k, spec.SPEC['statistics_may_fall'], 'journals can be deleted')
+        self.assertIn('Interdictions.*', spec.SPEC['statistics_may_fall'], 'journals can be deleted')
         for e in ('Interdiction', 'Interdicted', 'EscapeInterdiction'):
             self.assertIn(e, EVENTS)
 
@@ -276,11 +275,83 @@ class TestInterdictions(unittest.TestCase):
         self.assertNotIn('Interdictions', c.categories()['statistics'])
 
 
+class TestJournalCounts(unittest.TestCase):
+    """Missions, Discoveries, Deaths, Crimes_Committed and Kills, counted from the journals read."""
+
+    def _c(self, *events):
+        c = Commander('F1')
+        for i, ev in enumerate(events):
+            c.handle(dict(ev, timestamp=f'2026-01-01T{i // 60:02d}:{i % 60:02d}:00Z'))
+        return c.categories()['statistics']
+
+    def test_sections_are_in_the_spec_and_may_fall(self):
+        from edcmdr_core import tally
+        for s in tally.SECTIONS:
+            self.assertIn(s, spec.SPEC['statistics_sections'])
+            self.assertIn(s + '.*', spec.SPEC['statistics_may_fall'])
+            self.assertNotIn(s, ('Combat', 'Crime', 'Exploration'), 'not a Frontier section')
+        self.assertLessEqual(len(spec.SPEC['statistics_sections']), spec.SPEC['limits']['stat_sections'])
+        for e in tally.EVENTS:
+            self.assertIn(e, EVENTS)
+
+    def test_missions(self):
+        s = self._c({'event': 'MissionCompleted', 'MissionID': 1, 'Reward': 1000},
+                    {'event': 'MissionCompleted', 'MissionID': 2, 'Donated': 450000},
+                    {'event': 'MissionFailed', 'MissionID': 3},
+                    {'event': 'MissionAbandoned', 'MissionID': 4})
+        self.assertEqual(s['Missions'], {'Missions_Completed': 2, 'Missions_Failed': 1, 'Missions_Abandoned': 1,
+                                         'Mission_Rewards': 1000, 'Donations': 450000})
+
+    def test_discoveries_count_each_body_once(self):
+        a = {'event': 'Scan', 'ScanType': 'Detailed', 'SystemAddress': 9, 'BodyID': 1, 'WasDiscovered': False, 'WasMapped': False}
+        s = self._c(a, dict(a, ScanType='AutoScan'),
+                    {'event': 'Scan', 'ScanType': 'Detailed', 'SystemAddress': 9, 'BodyID': 2, 'WasDiscovered': True, 'WasMapped': False},
+                    {'event': 'Scan', 'ScanType': 'Detailed', 'SystemAddress': 9, 'BodyID': 3, 'WasDiscovered': True, 'WasMapped': True},
+                    {'event': 'SAAScanComplete', 'SystemAddress': 9, 'BodyID': 1},
+                    {'event': 'SAAScanComplete', 'SystemAddress': 9, 'BodyID': 2},
+                    {'event': 'SAAScanComplete', 'SystemAddress': 9, 'BodyID': 3},
+                    {'event': 'SAAScanComplete', 'SystemAddress': 9, 'BodyID': 4},
+                    {'event': 'Scan', 'ScanType': 'Detailed', 'SystemAddress': 9, 'BodyID': 4, 'WasDiscovered': True, 'WasMapped': False},
+                    {'event': 'CodexEntry', 'EntryID': 7, 'Region': 'R', 'IsNewEntry': True},
+                    {'event': 'CodexEntry', 'EntryID': 8, 'Region': 'R'})
+        self.assertEqual(s['Discoveries'], {'First_Discovered': 1, 'First_Mapped': 3, 'Codex_New_Entries': 1})
+
+    def test_deaths(self):
+        s = self._c({'event': 'Died', 'KillerName': 'Stanton Luna', 'KillerShip': 'rangedsuitai_class1'},
+                    {'event': 'Resurrect', 'Option': 'rejoin', 'Cost': 0},
+                    {'event': 'Died', 'Killers': [{'Name': 'Cmdr Someone', 'Ship': 'anaconda'}, {'Name': 'X', 'Ship': 'eagle'}]},
+                    {'event': 'Resurrect', 'Option': 'rebuy', 'Cost': 2500000})
+        self.assertEqual(s['Deaths'], {'Deaths': 2, 'Deaths_On_Foot': 1, 'Deaths_To_Commanders': 1,
+                                       'Rebuys': 1, 'Rebuy_Costs': 2500000})
+
+    def test_crimes_and_kills_by_kind(self):
+        s = self._c({'event': 'CommitCrime', 'CrimeType': 'onFoot_murder', 'Faction': 'A'},
+                    {'event': 'CommitCrime', 'CrimeType': 'onFoot_murder', 'Faction': 'B'},
+                    {'event': 'CommitCrime', 'CrimeType': 'dockingMinorTresspass', 'Faction': 'A'},
+                    {'event': 'Bounty', 'Target': 'Eagle', 'TotalReward': 10},
+                    {'event': 'Bounty', 'Target': 'eagle', 'TotalReward': 20},
+                    {'event': 'Bounty', 'Target': 'assaultsuitai_class2', 'TotalReward': 30},
+                    {'event': 'FactionKillBond', 'VictimFaction': 'X', 'Reward': 1},
+                    {'event': 'FactionKillBond', 'VictimFaction': '$faction_Thargoid;', 'Reward': 1})
+        self.assertEqual(s['Crimes_Committed'], {'onFoot_murder': 2, 'dockingMinorTresspass': 1})
+        self.assertEqual(s['Kills'], {'Ships_Destroyed': 2, 'Ship_eagle': 2, 'People_Killed': 1,
+                                      'Bond_Kills': 1, 'Thargoids_Destroyed': 1})
+
+    def test_an_event_fed_twice_counts_once(self):
+        c = Commander('F1')
+        ev = {'event': 'MissionFailed', 'MissionID': 3, 'timestamp': '2026-01-01T00:00:00Z'}
+        c.handle(dict(ev))
+        c.handle(dict(ev))
+        self.assertEqual(c.categories()['statistics']['Missions']['Missions_Failed'], 1)
+
+
 class Fake(BaseHTTPRequestHandler):
     mode = 'ok'
     log: list = []
     events: dict = {}
     more: list = []
+    confirm: dict = {}
+    confirm_due = False
 
     def log_message(self, *a):
         pass
@@ -321,7 +392,12 @@ class Fake(BaseHTTPRequestHandler):
             return self._reply({'ok': True, 're': re_, 'verified': True, **Fake.events})
         if env['kind'] == 'event-sync':
             return self._reply({'ok': True, 're': re_, 'synced': True, 'more': Fake.more.pop(0) if Fake.more else False})
-        self._reply({'ok': True, 'kind': env['kind'], 're': re_, 'pub_id': 'k7q2m9xd4a',
+        if env['kind'] == 'confirm':
+            if 'code' in Fake.confirm:
+                return self._reply({'ok': False, 're': re_, **Fake.confirm}, Fake.confirm.get('status', 400))
+            Fake.confirm_due = False
+            return self._reply({'ok': True, 're': re_, 'verified': True, 'confirm': False, 'checked': True, **Fake.confirm})
+        self._reply({'ok': True, 'kind': env['kind'], 're': re_, 'pub_id': 'k7q2m9xd4a', 'confirm': Fake.confirm_due,
                      'accepted': list(env['body'].get('categories', {}))})
 
 
@@ -349,6 +425,8 @@ class Served(unittest.TestCase):
         Fake.mode = 'ok'
         Fake.log = []
         Fake.events = {}
+        Fake.confirm = {}
+        Fake.confirm_due = False
         Fake.more = []
 
     def client(self, name='TestHost'):
@@ -569,6 +647,50 @@ class TestPublisher(Served):
         Fake.events = {'sync': True, 'events': []}
         h.tick()
         self.assertFalse({'events', 'event-sync'} & set(self.kinds()))
+
+    def test_confirm_when_the_server_asks(self):
+        h, r = self.squad_host()
+        Fake.confirm_due = True
+        Fake.confirm = {'confirmed': ['statistics', 'ranks'], 'unconfirmed': ['powerplay']}
+        h.tick()
+        self.assertEqual(self.kinds().count('confirm'), 1)
+        self.assertEqual([e for e in Fake.log if e['kind'] == 'confirm'][0]['body'], {'access_token': 'host-token'})
+        c = h.snapshot()['commanders'][0]
+        self.assertEqual((c['confirmed']['confirmed'], c['confirmed']['unconfirmed']), (['statistics', 'ranks'], ['powerplay']))
+        self.assertFalse(r.confirm_due)
+        n = len(Fake.log)
+        h.tick()
+        self.assertNotIn('confirm', self.kinds()[n:], 'not asked again')
+
+    def test_confirm_not_asked_or_no_token(self):
+        h, r = self.squad_host()
+        h.tick()
+        self.assertNotIn('confirm', self.kinds(), 'the server did not ask')
+        h, r = self.squad_host(token=None)
+        Fake.confirm_due = True
+        h.tick()
+        self.assertNotIn('confirm', self.kinds())
+        self.assertIn('Sign in to Frontier', h.snapshot()['commanders'][0]['confirm_note'])
+
+    def test_confirm_refusals(self):
+        h, r = self.squad_host()
+        r.confirm_due = True
+        now = time.time()
+        Fake.confirm = {'code': 'rate', 'message': 'later', 'retry_after': 120, 'status': 429}
+        h._confirm('F9', r, keys.commander_key('F9'), now)
+        self.assertAlmostEqual(r.confirm_next, now + 120, delta=1)
+        self.assertIsNone(r.confirm_note)
+        Fake.confirm = {'code': 'upstream', 'message': 'refused', 'signin': True, 'status': 424}
+        h._confirm('F9', r, keys.commander_key('F9'), r.confirm_next)
+        self.assertIn('sign in to Frontier again', r.confirm_note)
+        Fake.confirm = {'code': 'different-commander', 'message': 'other', 'status': 409}
+        h._confirm('F9', r, keys.commander_key('F9'), r.confirm_next)
+        self.assertEqual(r.confirm_note, 'The Frontier sign-in is for another commander.')
+        Fake.confirm = {'code': 'upstream', 'message': 'HTTP 500', 'status': 424}
+        r.confirm_note = None
+        t = r.confirm_next
+        h._confirm('F9', r, keys.commander_key('F9'), t)
+        self.assertEqual((r.confirm_note, r.confirm_next), (None, t + 600), 'Frontier down: try later, nothing to say')
 
     def test_verified_from_the_host_sign_in(self):
         h = self.host()

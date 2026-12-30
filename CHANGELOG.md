@@ -4,6 +4,16 @@ Last updated: 20261230
 
 ---
 
+## Unreleased
+
+### Added: more counts from the journals in `statistics`
+- Five new sections, counted from the journal events read as `Interdictions` is (`edcmdr_core/tally.py`, which now counts interdictions too): `Missions` (completed, failed, abandoned, `Mission_Rewards`, `Donations`), `Discoveries` (`First_Discovered`, `First_Mapped`, `Codex_New_Entries`, each body or codex entry once), `Deaths` (on foot, to commanders, `Rebuys`, `Rebuy_Costs`), `Crimes_Committed` (by CrimeType) and `Kills` (`Ships_Destroyed`, `Ship_<symbol>` by target type, `People_Killed`, `Bond_Kills`, `Thargoids_Destroyed`). An event fed twice counts once. Spec synced from the server.
+
+### Added: confirmation by Frontier
+- When a reply asks (`confirm`), the publisher pushes `confirm` with `frontier_token(fid)` and the server checks the figures it holds against Frontier's copy of the journal. `snapshot()` gives each commander's last result as `confirmed` (`at`, `confirmed`, `unconfirmed`) and any problem as `confirm_note` (no Frontier sign-in, refused sign-in, another commander's). Paced by the server's `retry_after`.
+
+---
+
 ## Released in 20261230
 
 ### Added: interdiction counts in `statistics`
