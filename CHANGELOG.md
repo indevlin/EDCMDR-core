@@ -4,7 +4,7 @@ Last updated: 20261230
 
 ---
 
-## Unreleased
+## Released in 20261230
 
 ### Changed: sharing by switch, and Financial
 - `SHAREABLE` is now the switches (spec `shares`) in the order hosts list them, alphabetical by name with presence last: armory, cmdr (CMDR PII: location, ranks, Powerplay), portrait, combat, crime, engineering, fleet, fleet_carrier, squadron, squadron_carrier, statistics, presence. `LABELS` names them, `HELP` says what each shares, `FINANCIAL_HELP` explains Financial; `UNDELAYED` is the switches with no delay.
@@ -14,8 +14,6 @@ Last updated: 20261230
 - Prefs changed by another host make the publisher send everything again, as a change made here does. Spec synced from the server.
 
 ---
-
-## Released in 20261230
 
 ### Added: more counts from the journals in `statistics`
 - Five new sections, counted from the journal events read as `Interdictions` is (`edcmdr_core/tally.py`, which now counts interdictions too): `Missions` (completed, failed, abandoned, `Mission_Rewards`, `Donations`), `Discoveries` (`First_Discovered`, `First_Mapped`, `Codex_New_Entries`, each body or codex entry once), `Deaths` (on foot, to commanders, `Rebuys`, `Rebuy_Costs`), `Crimes_Committed` (by CrimeType) and `Kills` (`Ships_Destroyed`, `Ship_<symbol>` by target type, `People_Killed`, `Bond_Kills`, `Thargoids_Destroyed`). An event fed twice counts once. Spec synced from the server.
