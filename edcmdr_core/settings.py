@@ -29,7 +29,7 @@ LABELS = {
 
 #: What each switch shares, for a host's tooltips.
 HELP = {
-    'armory': 'Suits, weapons and loadouts, how many you own and what you spent on them.',
+    'armory': 'Suits, weapons and loadouts, how many you own and bought upgraded, and what you spent on them.',
     'cmdr': 'Location and where ships are kept, Powerplay, ranks and reputation, and deaths.',
     'portrait': 'Your codex portrait.',
     'combat': 'Bounties and bonds, Thargoids, CQC, kills by ship type, interdictions and combat missions.',

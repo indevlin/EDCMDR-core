@@ -36,10 +36,10 @@
     "Bank_Account": {
       "fleet": ["Spent_On_Ships", "Spent_On_Outfitting", "Spent_On_Repairs", "Spent_On_Fuel", "Spent_On_Ammo_Consumables",
                 "Insurance_Claims", "Spent_On_Insurance", "Owned_Ship_Count"],
-      "armory": ["Spent_On_Suits", "Spent_On_Weapons", "Spent_On_Suit_Consumables", "Suits_Owned", "Weapons_Owned"]
+      "armory": ["Spent_On_Suits", "Spent_On_Weapons", "Spent_On_Suit_Consumables", "Suits_Owned", "Weapons_Owned",
+                 "Premium_Stock_Bought", "Spent_On_Premium_Stock"]
     }
   },
-  "statistics_omit": ["Bank_Account.Spent_On_Premium_Stock", "Bank_Account.Premium_Stock_Bought"],
   "statistics_financial": {
     "match": "Profit|Credits|Wealth|Spent|Value|Payout|Reward|Wages|Transaction|Bount|Fine|Salvage|MercCoins|Cost|Donation|pfb_(total|highest)|highestcontribution|Total$|SPEND",
     "except": ["Combat.Bounties_Claimed", "Combat.ConflictZone_Total", "Crime.Bounties_Received", "Crime.Fines", "Crime.PP2_Bounties_Received", "Crime.PP2_Fines", "Crime.Piracy_Demands_Total", "Crime.Turrets_Total", "FLEETCARRIER.FLEETCARRIER_EXPORT_TOTAL", "FLEETCARRIER.FLEETCARRIER_IMPORT_TOTAL", "FLEETCARRIER.FLEETCARRIER_REARM_TOTAL", "FLEETCARRIER.FLEETCARRIER_REFUEL_TOTAL", "FLEETCARRIER.FLEETCARRIER_REPAIRS_TOTAL", "Multicrew.Multicrew_Fighter_Time_Total", "Multicrew.Multicrew_Gunner_Time_Total", "Multicrew.Multicrew_Time_Total", "Squadron.Squadron_Leaderboard_aegis_highestcontribution", "Squadron.Squadron_Leaderboard_bgs_highestcontribution", "Squadron.Squadron_Leaderboard_colonisation_contribution_highestcontribution", "Squadron.Squadron_Leaderboard_combat_highestcontribution", "Squadron.Squadron_Leaderboard_cqc_highestcontribution", "Squadron.Squadron_Leaderboard_operationscore_highestcontribution", "Squadron.Squadron_Leaderboard_powerplay_highestcontribution", "Since_Login_Combat.Bounty_Kills"]

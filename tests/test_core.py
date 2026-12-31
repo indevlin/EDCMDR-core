@@ -204,10 +204,10 @@ class TestSharing(unittest.TestCase):
                                  'Spent_On_Premium_Stock': 115750000}}
         self.assertEqual(sharing.strip('statistics', bank, self.prefs('fleet'))['Bank_Account'], {'Owned_Ship_Count': 3})
         self.assertEqual(sharing.strip('statistics', bank, self.prefs('armory', financial=True))['Bank_Account'],
-                         {'Suits_Owned': 2, 'Spent_On_Suits': 5})
-        every = sharing.strip('statistics', bank, self.prefs('statistics', 'fleet', 'armory', financial=True))
-        self.assertNotIn('Premium_Stock_Bought', every['Bank_Account'], 'real-money purchases are never sent')
-        self.assertNotIn('Spent_On_Premium_Stock', every['Bank_Account'])
+                         {'Suits_Owned': 2, 'Spent_On_Suits': 5, 'Premium_Stock_Bought': 27,
+                          'Spent_On_Premium_Stock': 115750000})
+        self.assertEqual(sharing.strip('statistics', bank, self.prefs('armory'))['Bank_Account'],
+                         {'Suits_Owned': 2, 'Premium_Stock_Bought': 27}, 'upgraded suits and weapons bought')
         self.assertEqual(sharing.group('Bank_Account', 'MercCoins_Current'), 'statistics')
         self.assertEqual(sharing.group('Deaths'), 'cmdr')
         self.assertEqual(sharing.group('Missions_Trade'), 'trade')

@@ -4,8 +4,8 @@ share_categories names the categories each switch covers; a category is shared w
 statistics_groups puts statistics sections under the switches of their loops (combat, crime, exploration, exobiology,
 mining, trade), CMDR PII (Deaths), the fleet carrier, squadron, engineering and social; every other section is under
 statistics. statistics_key_groups puts single figures elsewhere: Bank_Account's ships and their upkeep under fleet,
-its suits and weapons under armory, the rest (wealth, MercCoins) under statistics. statistics_omit figures (premium
-stock: real-money purchases) are never sent.
+its suits and weapons (premium stock included: upgraded ones from Pioneer Supplies) under armory, the rest (wealth,
+MercCoins) under statistics.
 share_carriers names the switch each carrier type needs. Financial adds the credit figures of shared statistics
 (statistics_financial) and fleet (fleet_financial); carriers are shared whole, balances included.
 
@@ -25,7 +25,6 @@ _FIN_RE = re.compile(_FIN['match'], re.I)
 _FIN_EXCEPT = frozenset(_FIN['except'])
 _GROUP = {s: g for g, secs in SPEC['statistics_groups'].items() for s in secs}
 _KEY_GROUP = {(s, k): g for s, groups in SPEC['statistics_key_groups'].items() for g, ks in groups.items() for k in ks}
-OMIT = frozenset(SPEC['statistics_omit'])
 _SWITCHES: dict[str, list[str]] = {}
 for _f, _cats in SPEC['share_categories'].items():
     for _c in _cats:
@@ -96,12 +95,6 @@ def group(section: str, key: str | None = None) -> str:
     return _GROUP.get(section, 'statistics')
 
 
-def omit(data: dict) -> dict:
-    """Statistics without the figures never sent or kept (statistics_omit)."""
-    return {s: {k: v for k, v in keys.items() if f'{s}.{k}' not in OMIT} if isinstance(keys, dict) else keys
-            for s, keys in data.items()}
-
-
 def financial(section: str, key: str) -> bool:
     return f'{section}.{key}' not in _FIN_EXCEPT and bool(_FIN_RE.search(key))
 
@@ -114,8 +107,8 @@ def strip(cat: str, data: dict, prefs: dict) -> dict:
         for section, keys in data.items():
             if not isinstance(keys, dict):
                 continue
-            kept = {k: v for k, v in keys.items() if f'{section}.{k}' not in OMIT
-                    and prefs['share'].get(group(section, k)) and (fin or not financial(section, k))}
+            kept = {k: v for k, v in keys.items()
+                    if prefs['share'].get(group(section, k)) and (fin or not financial(section, k))}
             if kept:
                 out[section] = kept
         return out

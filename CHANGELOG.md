@@ -7,7 +7,7 @@ Last updated: 20261230
 ## Unreleased
 
 ### Changed: a switch per gameplay loop, and Social
-- New switches Exobiology, Exploration, Mining, Trade and Social. Every statistics section is under one switch (spec `statistics_groups`): each loop's own sections, its missions and its since-login figures under the loop; Deaths under CMDR PII; Bank_Account split by figure (spec `statistics_key_groups`: ships and their upkeep under Fleet, suits and weapons under Armory, wealth and MercCoins under Statistics); FLEETCARRIER under Fleet carrier; Squadron under Squadron; Crafting and Material_Trader_Stats under Engineering; Social under Social; NPC crew, multicrew and other missions under Statistics. `LABELS` and `HELP` name and describe them.
+- New switches Exobiology, Exploration, Mining, Trade and Social. Every statistics section is under one switch (spec `statistics_groups`): each loop's own sections, its missions and its since-login figures under the loop; Deaths under CMDR PII; Bank_Account split by figure (spec `statistics_key_groups`: ships and their upkeep under Fleet, suits and weapons, upgraded ones from Pioneer Supplies included, under Armory, wealth and MercCoins under Statistics); FLEETCARRIER under Fleet carrier; Squadron under Squadron; Crafting and Material_Trader_Stats under Engineering; Social under Social; NPC crew, multicrew and other missions under Statistics. `LABELS` and `HELP` name and describe them.
 - Prefs from before, in `settings.json` or as flat keys, give each new loop switch the Statistics switch and delay; Social starts off (`sharing.upgrade()`, `from_flat()`).
 
 ### Added: journal counts by loop, and Social
@@ -18,9 +18,6 @@ Last updated: 20261230
 
 ### Added: since login
 - Sections `Since_Login_Combat`, `_Crime`, `_Exploration`, `_Exobiology`, `_Mining` and `_Trade`: what happened since the latest LoadGame, with its time in `Login_Time` (`tally.Since`). The server confirms them against Frontier's copy of the journal.
-
-### Changed: premium stock is never sent
-- `Premium_Stock_Bought` and `Spent_On_Premium_Stock` (real-money purchases) are taken out of the statistics before anything is sent (spec `statistics_omit`).
 
 ### Changed: when the publisher pushes
 - A category goes out when it changes, at most every two minutes (was one), and at once 45 seconds after login and at logout (`presence_of(fid)` in_game).
