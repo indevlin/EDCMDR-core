@@ -1,14 +1,17 @@
 """What a commander shares: switches (spec shares) over the data categories, and the financial switch.
 
 share_categories names the categories each switch covers; a category is shared when any of its switches is on.
-statistics_groups puts statistics sections under combat and crime; every other section is under statistics.
+statistics_groups puts statistics sections under the switches of their loops (combat, crime, exploration, exobiology,
+mining, trade), CMDR PII (Deaths), fleet (Bank_Account), the carriers, squadron, engineering and social; every other
+section is under statistics.
 share_carriers names the switch each carrier type needs. Financial adds the credit figures of shared statistics
 (statistics_financial) and fleet (fleet_financial); carriers are shared whole, balances included.
 
 strip() takes out what prefs do not share, before anything is sent; the server applies the same rules.
 upgrade() reads prefs written before the switches (category keys, wealth) without sharing more than they did:
 statistics becomes statistics and combat; carriers both carrier switches; cmdr only when location, ranks and
-powerplay were all shared; crime and financial start off.
+powerplay were all shared; crime and financial start off. Prefs from before the loops had switches of their own
+(shares_v2) take each loop's switch and delay from statistics; social starts off.
 """
 import copy
 import re
@@ -26,12 +29,26 @@ for _f, _cats in SPEC['share_categories'].items():
 
 
 def legacy(p: dict) -> bool:
-    return 'financial' not in p
+    return 'financial' not in p or any(f not in (p.get('share') or {}) for f in SPEC['shares_v2'])
+
+
+def _v2(p: dict) -> dict:
+    """The loops split out of statistics follow it."""
+    share, delay = dict(p.get('share') or {}), dict(p.get('delay') or {})
+    for f in SPEC['shares_v2']:
+        if f not in share:
+            share[f] = bool(share.get('statistics'))
+            delay[f] = int(delay.get('statistics', 0) or 0)
+    share.setdefault('social', False)
+    delay.setdefault('social', 0)
+    return dict(p, share=share, delay=delay)
 
 
 def upgrade(p: dict) -> dict:
     if not legacy(p):
         return p
+    if 'financial' in p:
+        return _v2(p)
     share, delay = p.get('share') or {}, p.get('delay') or {}
 
     def on(c):
@@ -53,6 +70,8 @@ def upgrade(p: dict) -> dict:
     out['financial'] = False
     out['name_history'] = bool(p.get('name_history'))
     out['events'] = bool(p.get('events', True))
+    for f in SPEC['shares_v2']:
+        out['share'][f], out['delay'][f] = on('statistics'), d('statistics')
     return out
 
 

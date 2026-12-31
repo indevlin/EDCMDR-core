@@ -10,8 +10,16 @@ one is open or settling and frontier_token(fid) gives a token, has the server re
 (event-sync). events_of(fid) is the last reply; event_admin() and event_join() are the leader's and an invitee's
 calls.
 
-Confirmation: when a reply carries confirm, the engine pushes confirm with frontier_token(fid) and the server
-checks the figures it holds against Frontier's journal; snapshot() gives confirmed and confirm_note.
+Cadence: a category goes out when it changes, at most every DEBOUNCE seconds, and at once LOGIN_SETTLE seconds after
+the game is loaded and when it is left (presence_of(fid) in_game: login and logout).
+
+Confirmation: the engine pushes confirm with frontier_token(fid) and the server checks the figures it holds against
+Frontier's journal: once at start when a reply carries confirm, CONFIRM_LOGIN seconds after a login, and
+CONFIRM_LOGOUT seconds after a logout (Frontier's copy comes in late). snapshot() gives confirmed and confirm_note.
+
+Live: for a verified commander sharing CMDR PII or a fleet carrier, the engine pushes live with frontier_token(fid)
+at login, every LIVE_EVERY in game, and once after logout; the server reads Frontier's live profile and fleet
+carrier with it (Live.php).
 
 One sign-in: with auto_verify on (the default), an enrolled commander who is not verified yet is verified
 with frontier_token(fid), the host's own Frontier sign-in, with no browser (verify-finish, direct).
@@ -44,7 +52,8 @@ class View(Protocol):
     def categories(self) -> dict: ...
 
 TICK = 1.0
-DEBOUNCE = 60
+DEBOUNCE = 600
+LOGIN_SETTLE = 45
 PRESENCE_EVERY = 120
 HELLO_EVERY = 6 * 3600
 VERIFY_POLL = 4
@@ -57,6 +66,13 @@ AUTO_VERIFY_EVERY = 6 * 3600
 SYNC_EVERY = int(SPEC.get('event_limits', {}).get('sync_gap_s', 1800))
 #: Seconds between confirm pushes when the server gives no wait.
 CONFIRM_EVERY = 1800
+#: Seconds after a login, and after a logout, at which figures are confirmed.
+CONFIRM_LOGIN = (180,)
+CONFIRM_LOGOUT = (300, 1200)
+LIVE_EVERY = 600
+LIVE_AFTER_LOGOUT = 120
+#: Switches whose data the live push serves.
+LIVE_SWITCHES = ('cmdr', 'fleet_carrier')
 
 
 def digest(v) -> str:
@@ -100,6 +116,12 @@ class Runtime:
         self.confirm_next = 0.0
         self.confirm_note: str | None = None
         self.confirmed: dict | None = None
+        #: (when, whether to push though no reply asked): at start only when asked.
+        self.confirm_at: list[tuple[float, bool]] = [(0.0, False)]
+        self.in_game: bool | None = None
+        self.push_at = 0.0
+        self.live_next = 0.0
+        self.live: dict | None = None
 
     def note(self, j: dict) -> dict:
         """Take verified and leader_of from a reply that carries them."""
@@ -467,8 +489,13 @@ class Publisher:
             log.warning('squad goals sync: %s', describe(e))
 
     def _confirm(self, fid: str, r: Runtime, key, now: float) -> None:
-        """When the server asks, hand it a Frontier token to check the figures it has against Frontier's journal."""
-        if not r.verified or not r.confirm_due or now < r.confirm_next:
+        """At a time set for it (start, after login, after logout), hand the server a Frontier token to check the
+        figures it has against Frontier's journal; the one at start only when a reply asked."""
+        due = [t for t in r.confirm_at if t[0] <= now]
+        if not r.verified or not due or now < r.confirm_next:
+            return
+        if not r.confirm_due and not any(must for _, must in due):
+            r.confirm_at = [t for t in r.confirm_at if t[0] > now]
             return
         token = self.frontier_token(fid)
         if not token:
@@ -477,6 +504,7 @@ class Publisher:
             return
         try:
             j = r.note(self.client.push(key, fid, 'confirm', {'access_token': token}))
+            r.confirm_at = [t for t in r.confirm_at if t[0] > now]
             r.confirm_note = None
             r.confirm_next = now + 60
             if j.get('checked'):
@@ -498,8 +526,34 @@ class Publisher:
                 r.confirm_note = 'The Frontier sign-in is for another commander.'
             else:
                 r.confirm_note = str(e)
+            r.confirm_at = [t for t in r.confirm_at if t[0] > now]
             r.confirm_next = now + CONFIRM_EVERY
             log.warning('confirm: %s', describe(e))
+
+    def _live(self, fid: str, r: Runtime, key, prefs: dict, now: float) -> None:
+        """Have the server read Frontier's live profile and fleet carrier: at login, every LIVE_EVERY in game, and
+        once after logout."""
+        if not r.verified or now < r.live_next or not any(prefs['share'].get(f) for f in LIVE_SWITCHES):
+            return
+        if not r.in_game and r.live_next == 0.0:
+            return
+        token = self.frontier_token(fid)
+        if not token:
+            r.live_next = now + LIVE_EVERY
+            return
+        try:
+            j = r.note(self.client.push(key, fid, 'live', {'access_token': token}))
+            r.live = {'at': now, **{k: j.get(k) for k in ('ranks', 'carrier') if k in j}}
+            r.live_next = now + LIVE_EVERY if r.in_game else float('inf')
+        except ProtoError as e:
+            wait = e.extra.get('retry_after')
+            if e.code == 'rate' and isinstance(wait, int):
+                r.live_next = now + wait
+            elif e.code in ('kind', 'not-implemented', 'version'):
+                r.live_next = now + 6 * 3600
+            else:
+                r.live_next = now + LIVE_EVERY
+            log.info('live: %s', describe(e))
 
     def forget(self, fid: str) -> str | None:
         """Ask the server to delete this commander; on success drop the local key and settings."""
@@ -542,7 +596,7 @@ class Publisher:
                            'leader_of': r.leader_of, 'leader_squadron': r.leader_squadron,
                            'squadron_stale': r.sq_stale,
                            'events': r.events, 'events_note': r.sync_note,
-                           'confirmed': r.confirmed, 'confirm_note': r.confirm_note,
+                           'confirmed': r.confirmed, 'confirm_note': r.confirm_note, 'live': r.live,
                            'pub_id': r.pub_id, 'blocked': r.blocked, 'error': r.error, 'last_push': r.last_push,
                            'verify': r.verify_note[0] if r.verify_note and r.verify_note[1] > time.time() else None,
                            'in_game': bool(self.presence_of(fid).get('in_game'))})
@@ -659,8 +713,10 @@ class Publisher:
                     r.sent.clear()
                     r.next_ok.clear()
                 r.prefs_sent = pd
+            self._edges(fid, r, now)
             self._snapshot(c, r, key, prefs, now)
             self._presence(c, r, key, prefs, now)
+            self._live(fid, r, key, prefs, now)
             self._squadron_refresh(fid, r, key, now)
             self._auto_verify(fid, c, r, now)
             self._squad(fid, r, key, prefs, now)
@@ -699,7 +755,25 @@ class Publisher:
             r.pub_id = j.get('pub_id') or r.pub_id
             self._notify()
 
+    def _edges(self, fid: str, r: Runtime, now: float) -> None:
+        """Login and logout: push what changed at once (after LOGIN_SETTLE at login), confirm later, read live."""
+        on = bool(self.presence_of(fid).get('in_game'))
+        was, r.in_game = r.in_game, on
+        if was is None or was == on:
+            return
+        if on:
+            r.push_at = now + LOGIN_SETTLE
+            r.confirm_at = [(now + s, True) for s in CONFIRM_LOGIN]
+            r.live_next = now + LOGIN_SETTLE
+        else:
+            r.push_at = now
+            r.confirm_at = [(now + s, True) for s in CONFIRM_LOGOUT]
+            r.live_next = now + LIVE_AFTER_LOGOUT
+
     def _snapshot(self, c: View, r: Runtime, key, prefs: dict, now: float) -> None:
+        edge = bool(r.push_at) and now >= r.push_at
+        if edge:
+            r.push_at = 0.0
         cats = {}
         for cat, data in c.categories().items():
             if cat not in SPEC['snapshot_categories'] or not sharing.shared(prefs, cat):
@@ -708,7 +782,7 @@ class Publisher:
             d = digest(data)
             if r.sent.get(cat) == d:
                 continue
-            if not self.force and now < r.next_ok.get(cat, 0):
+            if not (self.force or edge) and now < r.next_ok.get(cat, 0):
                 continue
             cats[cat] = (data, d)
         if not cats:

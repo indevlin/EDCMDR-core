@@ -1,28 +1,41 @@
 {
   "protocol": 1,
   "kinds": ["enroll", "verify-start", "verify-poll", "verify-finish", "prefs", "snapshot", "presence", "portrait", "squadron", "forget",
-                "events", "event-admin", "event-join", "event-sync", "confirm"],
+                "events", "event-admin", "event-join", "event-sync", "confirm", "live"],
   "kinds_live": ["enroll", "verify-start", "verify-poll", "verify-finish", "prefs", "snapshot", "presence", "portrait", "squadron", "forget",
-                "events", "event-admin", "event-join", "event-sync", "confirm"],
+                "events", "event-admin", "event-join", "event-sync", "confirm", "live"],
   "categories": ["identity", "presence", "location", "ranks", "statistics", "fleet", "armory", "carriers", "engineering", "powerplay", "squadron", "portrait"],
   "snapshot_categories": ["identity", "location", "ranks", "statistics", "fleet", "armory", "carriers", "engineering", "powerplay", "squadron"],
   "always_shared": ["identity"],
-  "shares": ["armory", "cmdr", "portrait", "combat", "crime", "engineering", "fleet", "fleet_carrier", "squadron",
-             "squadron_carrier", "statistics", "presence"],
+  "shares": ["armory", "cmdr", "portrait", "combat", "crime", "engineering", "exobiology", "exploration", "fleet",
+             "fleet_carrier", "mining", "social", "squadron", "squadron_carrier", "statistics", "trade", "presence"],
+  "shares_v2": ["exobiology", "exploration", "mining", "trade"],
   "share_categories": {
-    "armory": ["armory"], "cmdr": ["location", "ranks", "powerplay"], "portrait": ["portrait"],
-    "combat": ["statistics"], "crime": ["statistics"], "engineering": ["engineering"], "fleet": ["fleet"],
-    "fleet_carrier": ["carriers"], "squadron": ["squadron"], "squadron_carrier": ["carriers"],
-    "statistics": ["statistics"], "presence": ["presence"]
+    "armory": ["armory"], "cmdr": ["location", "ranks", "powerplay", "statistics"], "portrait": ["portrait"],
+    "combat": ["statistics"], "crime": ["statistics"], "engineering": ["engineering", "statistics"],
+    "exobiology": ["statistics"], "exploration": ["statistics"], "fleet": ["fleet", "statistics"],
+    "fleet_carrier": ["carriers", "statistics"], "mining": ["statistics"], "social": ["statistics"],
+    "squadron": ["squadron", "statistics"], "squadron_carrier": ["carriers"], "statistics": ["statistics"],
+    "trade": ["statistics"], "presence": ["presence"]
   },
   "share_carriers": {"FleetCarrier": "fleet_carrier", "SquadronCarrier": "squadron_carrier"},
   "statistics_groups": {
-    "combat": ["Combat", "TG_ENCOUNTERS", "CQC", "Kills", "Interdictions"],
-    "crime": ["Crime", "Smuggling", "Crimes_Committed"]
+    "combat": ["Combat", "TG_ENCOUNTERS", "CQC", "Kills", "Interdictions", "Missions_Combat", "Since_Login_Combat"],
+    "crime": ["Crime", "Smuggling", "Crimes_Committed", "Missions_Crime", "Since_Login_Crime"],
+    "exploration": ["Exploration", "Discoveries", "Travel", "Missions_Exploration", "Since_Login_Exploration"],
+    "exobiology": ["Exobiology", "Since_Login_Exobiology"],
+    "mining": ["Mining", "Missions_Mining", "Since_Login_Mining"],
+    "trade": ["Trading", "Passengers", "Search_And_Rescue", "Missions_Trade", "Since_Login_Trade"],
+    "cmdr": ["Deaths"],
+    "fleet": ["Bank_Account"],
+    "fleet_carrier": ["FLEETCARRIER"],
+    "squadron": ["Squadron"],
+    "engineering": ["Crafting", "Material_Trader_Stats"],
+    "social": ["Social"]
   },
   "statistics_financial": {
     "match": "Profit|Credits|Wealth|Spent|Value|Payout|Reward|Wages|Transaction|Bount|Fine|Salvage|MercCoins|Cost|Donation|pfb_(total|highest)|highestcontribution|Total$|SPEND",
-    "except": ["Combat.Bounties_Claimed", "Combat.ConflictZone_Total", "Crime.Bounties_Received", "Crime.Fines", "Crime.PP2_Bounties_Received", "Crime.PP2_Fines", "Crime.Piracy_Demands_Total", "Crime.Turrets_Total", "FLEETCARRIER.FLEETCARRIER_EXPORT_TOTAL", "FLEETCARRIER.FLEETCARRIER_IMPORT_TOTAL", "FLEETCARRIER.FLEETCARRIER_REARM_TOTAL", "FLEETCARRIER.FLEETCARRIER_REFUEL_TOTAL", "FLEETCARRIER.FLEETCARRIER_REPAIRS_TOTAL", "Multicrew.Multicrew_Fighter_Time_Total", "Multicrew.Multicrew_Gunner_Time_Total", "Multicrew.Multicrew_Time_Total", "Squadron.Squadron_Leaderboard_aegis_highestcontribution", "Squadron.Squadron_Leaderboard_bgs_highestcontribution", "Squadron.Squadron_Leaderboard_colonisation_contribution_highestcontribution", "Squadron.Squadron_Leaderboard_combat_highestcontribution", "Squadron.Squadron_Leaderboard_cqc_highestcontribution", "Squadron.Squadron_Leaderboard_operationscore_highestcontribution", "Squadron.Squadron_Leaderboard_powerplay_highestcontribution"]
+    "except": ["Combat.Bounties_Claimed", "Combat.ConflictZone_Total", "Crime.Bounties_Received", "Crime.Fines", "Crime.PP2_Bounties_Received", "Crime.PP2_Fines", "Crime.Piracy_Demands_Total", "Crime.Turrets_Total", "FLEETCARRIER.FLEETCARRIER_EXPORT_TOTAL", "FLEETCARRIER.FLEETCARRIER_IMPORT_TOTAL", "FLEETCARRIER.FLEETCARRIER_REARM_TOTAL", "FLEETCARRIER.FLEETCARRIER_REFUEL_TOTAL", "FLEETCARRIER.FLEETCARRIER_REPAIRS_TOTAL", "Multicrew.Multicrew_Fighter_Time_Total", "Multicrew.Multicrew_Gunner_Time_Total", "Multicrew.Multicrew_Time_Total", "Squadron.Squadron_Leaderboard_aegis_highestcontribution", "Squadron.Squadron_Leaderboard_bgs_highestcontribution", "Squadron.Squadron_Leaderboard_colonisation_contribution_highestcontribution", "Squadron.Squadron_Leaderboard_combat_highestcontribution", "Squadron.Squadron_Leaderboard_cqc_highestcontribution", "Squadron.Squadron_Leaderboard_operationscore_highestcontribution", "Squadron.Squadron_Leaderboard_powerplay_highestcontribution", "Since_Login_Combat.Bounty_Kills"]
   },
   "fleet_financial": ["value", "rebuy", "hull_value", "modules_value", "modules.value"],
   "delays": [0, 3600, 43200, 86400, 604800],
@@ -45,7 +58,7 @@
     "carriers": 4,
     "carrier_services": 24,
     "engineers": 60,
-    "stat_sections": 30,
+    "stat_sections": 40,
     "stat_keys": 60
   },
   "fid_pattern": "^F[0-9]{1,12}$",
@@ -55,14 +68,24 @@
     "Bank_Account", "Combat", "Crime", "Smuggling", "Trading", "Mining", "Exploration",
     "Passengers", "Search_And_Rescue", "Squadron", "TG_ENCOUNTERS", "Crafting", "Crew",
     "Multicrew", "Material_Trader_Stats", "CQC", "FLEETCARRIER", "Exobiology", "Travel", "Interdictions",
-    "Missions", "Discoveries", "Deaths", "Crimes_Committed", "Kills"
+    "Missions", "Discoveries", "Deaths", "Crimes_Committed", "Kills", "Missions_Combat", "Missions_Crime",
+    "Missions_Exploration", "Missions_Mining", "Missions_Trade", "Social", "Since_Login_Combat", "Since_Login_Crime",
+    "Since_Login_Exploration", "Since_Login_Exobiology", "Since_Login_Mining", "Since_Login_Trade"
   ],
-  "statistics_counted": ["Travel", "Interdictions", "Missions", "Discoveries", "Deaths", "Crimes_Committed", "Kills"],
+  "statistics_counted": ["Travel", "Interdictions", "Missions", "Discoveries", "Deaths", "Crimes_Committed", "Kills",
+    "Missions_Combat", "Missions_Crime", "Missions_Exploration", "Missions_Mining", "Missions_Trade", "Social",
+    "Since_Login_Combat", "Since_Login_Crime", "Since_Login_Exploration", "Since_Login_Exobiology",
+    "Since_Login_Mining", "Since_Login_Trade"],
+  "statistics_since_login": ["Since_Login_Combat", "Since_Login_Crime", "Since_Login_Exploration",
+    "Since_Login_Exobiology", "Since_Login_Mining", "Since_Login_Trade"],
   "statistics_may_fall": [
     "Bank_Account.Current_Wealth", "Bank_Account.Owned_Ship_Count", "Bank_Account.Suits_Owned",
     "Bank_Account.Weapons_Owned", "Bank_Account.MercCoins_Current", "Crime.Notoriety", "Crime.Fines",
     "Trading.Average_Profit", "Smuggling.Average_Profit", "Travel.Closest_To_Sol",
-    "Interdictions.*", "Missions.*", "Discoveries.*", "Deaths.*", "Crimes_Committed.*", "Kills.*"
+    "Interdictions.*", "Missions.*", "Discoveries.*", "Deaths.*", "Crimes_Committed.*", "Kills.*",
+    "Missions_Combat.*", "Missions_Crime.*", "Missions_Exploration.*", "Missions_Mining.*", "Missions_Trade.*",
+    "Social.*", "Since_Login_Combat.*", "Since_Login_Crime.*", "Since_Login_Exploration.*",
+    "Since_Login_Exobiology.*", "Since_Login_Mining.*", "Since_Login_Trade.*"
   ],
   "game_modes": ["Open", "Group", "Solo", "Unknown"],
   "powers": [

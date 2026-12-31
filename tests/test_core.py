@@ -7,6 +7,7 @@ import tempfile
 import threading
 import time
 import unittest
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import socketserver
 from pathlib import Path
@@ -160,7 +161,8 @@ class TestSettings(unittest.TestCase):
                            'delay': {'statistics': 3600, 'ranks': 86400}, 'wealth': True, 'presence': False})
         p = s.prefs('F1')
         self.assertEqual(sorted(k for k, v in p['share'].items() if v),
-                         ['combat', 'fleet_carrier', 'squadron_carrier', 'statistics'],
+                         ['combat', 'exobiology', 'exploration', 'fleet_carrier', 'mining', 'squadron_carrier',
+                          'statistics', 'trade'],
                          'crime starts off; CMDR PII needs location, ranks and powerplay all shared before')
         self.assertFalse(p['financial'])
         self.assertEqual(p['delay']['combat'], 3600)
@@ -168,6 +170,9 @@ class TestSettings(unittest.TestCase):
                        'Delay_ranks': 86400, 'Wealth': True, 'SquadEvents': False})
         self.assertTrue(f['share']['cmdr'] and f['share']['combat'] and not f['share']['crime'])
         self.assertEqual((f['delay']['cmdr'], f['financial'], f['events']), (86400, False, False))
+        f = from_flat({'Share_statistics': True, 'Delay_statistics': 3600, 'Financial': True})
+        self.assertTrue(f['share']['trade'] and f['share']['exploration'] and not f['share']['social'])
+        self.assertEqual(f['delay']['mining'], 3600)
 
 
 class TestSharing(unittest.TestCase):
@@ -187,13 +192,28 @@ class TestSharing(unittest.TestCase):
               'Crimes_Committed': {'onFoot_murder': 2}, 'Interdictions': {'Interdictions_Evaded': 1},
               'Exploration': {'Systems_Visited': 5, 'Exploration_Profits': 8, 'Future_Profits': 1},
               'Bank_Account': {'Current_Wealth': 100}}
-        got = sharing.strip('statistics', st, self.prefs('statistics', 'combat'))
+        got = sharing.strip('statistics', st, self.prefs('exploration', 'combat'))
         self.assertEqual(got, {'Combat': {'Bounties_Claimed': 3}, 'Interdictions': {'Interdictions_Evaded': 1},
                                'Exploration': {'Systems_Visited': 5}})
         got = sharing.strip('statistics', st, self.prefs('crime', financial=True))
         self.assertEqual(got, {'Crime': {'Fines': 1}, 'Crimes_Committed': {'onFoot_murder': 2}})
-        self.assertEqual(sharing.strip('statistics', st, self.prefs('statistics', financial=True))['Bank_Account'],
+        self.assertNotIn('Bank_Account', sharing.strip('statistics', st, self.prefs('statistics', financial=True)))
+        self.assertEqual(sharing.strip('statistics', st, self.prefs('fleet', financial=True))['Bank_Account'],
                          {'Current_Wealth': 100})
+        self.assertEqual(sharing.group('Deaths'), 'cmdr')
+        self.assertEqual(sharing.group('Missions_Trade'), 'trade')
+        self.assertEqual(sharing.group('Social'), 'social')
+        self.assertEqual(sharing.group('Crew'), 'statistics')
+
+    def test_prefs_from_before_the_loops_follow_statistics(self):
+        from edcmdr_core import sharing
+        old = {'share': {'statistics': True, 'combat': False}, 'delay': {'statistics': 86400}, 'financial': False}
+        self.assertTrue(sharing.legacy(old))
+        p = sharing.upgrade(old)
+        self.assertEqual([p['share'][f] for f in ('exploration', 'exobiology', 'mining', 'trade', 'social')],
+                         [True, True, True, True, False])
+        self.assertEqual(p['delay']['trade'], 86400)
+        self.assertFalse(sharing.legacy(p))
 
     def test_fleet_carriers_and_categories(self):
         from edcmdr_core import sharing
@@ -206,8 +226,8 @@ class TestSharing(unittest.TestCase):
         got = sharing.strip('carriers', carriers, self.prefs('squadron_carrier'))
         self.assertEqual(got['carriers'], [{'type': 'SquadronCarrier', 'balance': 2}], 'balance kept without financial')
         p = self.prefs('cmdr')
-        self.assertTrue(all(sharing.shared(p, c) for c in ('location', 'ranks', 'powerplay')))
-        self.assertFalse(sharing.shared(p, 'statistics'))
+        self.assertTrue(all(sharing.shared(p, c) for c in ('location', 'ranks', 'powerplay', 'statistics')))
+        self.assertFalse(sharing.shared(self.prefs('armory'), 'statistics'))
         self.assertTrue(sharing.shared(p, 'identity'))
 
 
@@ -379,7 +399,7 @@ class TestJournalCounts(unittest.TestCase):
                     {'event': 'Died', 'Killers': [{'Name': 'Cmdr Someone', 'Ship': 'anaconda'}, {'Name': 'X', 'Ship': 'eagle'}]},
                     {'event': 'Resurrect', 'Option': 'rebuy', 'Cost': 2500000})
         self.assertEqual(s['Deaths'], {'Deaths': 2, 'Deaths_On_Foot': 1, 'Deaths_To_Commanders': 1,
-                                       'Rebuys': 1, 'Rebuy_Costs': 2500000})
+                                       'Deaths_In_Combat': 2, 'Rebuys': 1, 'Rebuy_Costs': 2500000})
 
     def test_crimes_and_kills_by_kind(self):
         s = self._c({'event': 'CommitCrime', 'CrimeType': 'onFoot_murder', 'Faction': 'A'},
@@ -400,6 +420,77 @@ class TestJournalCounts(unittest.TestCase):
         c.handle(dict(ev))
         c.handle(dict(ev))
         self.assertEqual(c.categories()['statistics']['Missions']['Missions_Failed'], 1)
+
+
+class TestLoopsSocialSince(unittest.TestCase):
+    """Interdictions that were crimes, missions by loop, play with other commanders, and since login."""
+
+    def _c(self, *events):
+        c = Commander('F1')
+        for t, ev in events:
+            c.handle(dict(ev, timestamp=datetime.fromtimestamp(1767225600 + t, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')))
+        return c.categories().get('statistics', {})
+
+    def test_an_interdiction_followed_by_its_crime_is_not_combat(self):
+        s = self._c((0, {'event': 'Interdiction', 'Success': True, 'Interdicted': 'A', 'IsPlayer': False}),
+                    (20, {'event': 'CommitCrime', 'CrimeType': 'interdiction', 'Faction': 'X', 'Bounty': 400}),
+                    (200, {'event': 'Interdiction', 'Success': True, 'Interdicted': 'B', 'IsPlayer': False}),
+                    (400, {'event': 'Bounty', 'Target': 'eagle', 'TotalReward': 10}))
+        self.assertEqual(s['Interdictions']['Interdictions_Succeeded'], 1)
+        self.assertEqual(s['Crimes_Committed'], {'interdiction': 1})
+
+    def test_missions_by_loop(self):
+        s = self._c((0, {'event': 'MissionCompleted', 'Name': 'Mission_Massacre_name', 'Reward': 5}),
+                    (1, {'event': 'MissionCompleted', 'Name': 'Mission_Delivery_name', 'Reward': 7}),
+                    (2, {'event': 'MissionFailed', 'Name': 'Mission_Smuggle_name'}),
+                    (3, {'event': 'MissionAbandoned', 'Name': 'Mission_Mining_name'}),
+                    (4, {'event': 'MissionCompleted', 'Name': 'Mission_AltruismCredits_name', 'Donated': 9}))
+        self.assertEqual(s['Missions_Combat']['Mission_Rewards'], 5)
+        self.assertEqual(s['Missions_Trade']['Missions_Completed'], 1)
+        self.assertEqual(s['Missions_Crime']['Missions_Failed'], 1)
+        self.assertEqual(s['Missions_Mining']['Missions_Abandoned'], 1)
+        self.assertEqual(s['Missions']['Donations'], 9)
+        from edcmdr_core import sharing
+        for sec in ('Missions_Combat', 'Missions_Trade', 'Missions_Crime', 'Missions_Mining', 'Missions_Exploration'):
+            self.assertIn(sec, spec.SPEC['statistics_sections'])
+            self.assertNotEqual(sharing.group(sec), 'statistics')
+
+    def test_a_wing_counts_only_with_play_in_it(self):
+        join = {'event': 'WingJoin', 'Others': ['Cmdr A', 'B']}
+        turn_in = {'event': 'MissionCompleted', 'Name': 'Mission_Delivery_Wing_name', 'Reward': 1}
+        s = self._c((0, join), (60, turn_in), (120, {'event': 'WingLeave'}))
+        self.assertNotIn('Social', s, 'join, turn in, leave: nothing')
+        s = self._c((0, join), (10, {'event': 'FSDJump', 'StarSystem': 'X', 'StarPos': [1, 1, 1], 'JumpDist': 1}),
+                    (400, {'event': 'Bounty', 'Target': 'eagle', 'TotalReward': 1}), (700, {'event': 'WingLeave'}))
+        self.assertEqual((s['Social']['Wing_Minutes'], s['Social']['Wing_Sessions'], s['Social']['Wingmates']), (10, 1, 2))
+
+    def test_pvp_once_a_day_and_friends_kept(self):
+        kill = {'event': 'PVPKill', 'Victim': 'Cmdr Z', 'CombatRank': 3}
+        day = 86400
+        s = self._c((0, kill), (60, dict(kill, CombatRank=4)), (day + 5, kill),
+                    (0, {'event': 'Friends', 'Status': 'Online', 'Name': 'Pal'}),
+                    (15 * day, {'event': 'Friends', 'Status': 'Offline', 'Name': 'Pal'}),
+                    (1, {'event': 'Friends', 'Status': 'Added', 'Name': 'Brief'}),
+                    (16 * day, {'event': 'Friends', 'Status': 'Lost', 'Name': 'Brief'}))
+        self.assertEqual(s['Social']['PvP_Kills'], 2)
+        self.assertEqual(s['Social']['Friends_Kept'], 1)
+        self.assertNotIn('Pal', json.dumps(s))
+
+    def test_since_login(self):
+        s = self._c((0, {'event': 'Bounty', 'Target': 'eagle', 'TotalReward': 100}),
+                    (10, {'event': 'LoadGame', 'Commander': 'X', 'GameMode': 'Solo'}),
+                    (20, {'event': 'Bounty', 'Target': 'eagle', 'TotalReward': 300}),
+                    (30, {'event': 'FSDJump', 'StarSystem': 'X', 'StarPos': [1, 1, 1], 'JumpDist': 10.4}),
+                    (40, {'event': 'FSDJump', 'StarSystem': 'Y', 'StarPos': [2, 1, 1], 'JumpDist': 10.4}),
+                    (50, {'event': 'MarketSell', 'Count': 10, 'SellPrice': 100, 'AvgPricePaid': 60}))
+        self.assertEqual(s['Since_Login_Combat'], {'Bounty_Kills': 1, 'Bounty_Rewards': 300, 'Bond_Kills': 0,
+                                                   'Bond_Rewards': 0, 'Login_Time': 1767225610})
+        self.assertEqual(s['Since_Login_Exploration']['Distance_Jumped'], 21)
+        self.assertEqual(s['Since_Login_Trade']['Profit'], 400)
+        self.assertNotIn('Since_Login_Crime', s)
+        from edcmdr_core import sharing
+        self.assertFalse(sharing.financial('Since_Login_Combat', 'Bounty_Kills'))
+        self.assertTrue(sharing.financial('Since_Login_Combat', 'Bounty_Rewards'))
 
 
 class Fake(BaseHTTPRequestHandler):
@@ -729,23 +820,62 @@ class TestPublisher(Served):
         self.assertNotIn('confirm', self.kinds())
         self.assertIn('Sign in to Frontier', h.snapshot()['commanders'][0]['confirm_note'])
 
+    def test_confirm_after_login_and_logout(self):
+        h, r = self.squad_host()
+        h.tick()
+        self.assertNotIn('confirm', self.kinds(), 'not asked, not due')
+        now = time.time()
+        playing = {'in_game': True}
+        h.presence_of = lambda fid: dict(playing)
+        r.in_game = False
+        h._edges('F9', r, now)
+        self.assertEqual(r.push_at, now + 45)
+        self.assertEqual([t for t, _ in r.confirm_at], [now + 180])
+        playing['in_game'] = False
+        h._edges('F9', r, now + 900)
+        self.assertEqual([t for t, _ in r.confirm_at], [now + 1200, now + 2100])
+        h._confirm('F9', r, keys.commander_key('F9'), now + 1000)
+        self.assertNotIn('confirm', self.kinds(), 'not yet')
+        h._confirm('F9', r, keys.commander_key('F9'), now + 1200)
+        self.assertEqual(self.kinds().count('confirm'), 1, 'pushed though no reply asked')
+        self.assertEqual([t for t, _ in r.confirm_at], [now + 2100])
+
+    def test_live_while_playing_when_sharing_what_it_serves(self):
+        h, r = self.squad_host()
+        now = time.time()
+        r.in_game = True
+        p = h.settings.prefs('F9')
+        p['share'].update(cmdr=False, fleet_carrier=False)
+        h._live('F9', r, keys.commander_key('F9'), p, now)
+        self.assertNotIn('live', self.kinds(), 'nothing shared that live serves')
+        p['share']['fleet_carrier'] = True
+        h._live('F9', r, keys.commander_key('F9'), p, now)
+        self.assertEqual(self.kinds().count('live'), 1)
+        self.assertEqual(r.live_next, now + 600)
+        h._live('F9', r, keys.commander_key('F9'), p, now + 10)
+        self.assertEqual(self.kinds().count('live'), 1, 'every ten minutes')
+
     def test_confirm_refusals(self):
         h, r = self.squad_host()
         r.confirm_due = True
         now = time.time()
         Fake.confirm = {'code': 'rate', 'message': 'later', 'retry_after': 120, 'status': 429}
+        r.confirm_at = [(0.0, True)]
         h._confirm('F9', r, keys.commander_key('F9'), now)
         self.assertAlmostEqual(r.confirm_next, now + 120, delta=1)
         self.assertIsNone(r.confirm_note)
         Fake.confirm = {'code': 'upstream', 'message': 'refused', 'signin': True, 'status': 424}
+        r.confirm_at = [(0.0, True)]
         h._confirm('F9', r, keys.commander_key('F9'), r.confirm_next)
         self.assertIn('sign in to Frontier again', r.confirm_note)
         Fake.confirm = {'code': 'different-commander', 'message': 'other', 'status': 409}
+        r.confirm_at = [(0.0, True)]
         h._confirm('F9', r, keys.commander_key('F9'), r.confirm_next)
         self.assertEqual(r.confirm_note, 'The Frontier sign-in is for another commander.')
         Fake.confirm = {'code': 'upstream', 'message': 'HTTP 500', 'status': 424}
         r.confirm_note = None
         t = r.confirm_next
+        r.confirm_at = [(0.0, True)]
         h._confirm('F9', r, keys.commander_key('F9'), t)
         self.assertEqual((r.confirm_note, r.confirm_next), (None, t + 600), 'Frontier down: try later, nothing to say')
 

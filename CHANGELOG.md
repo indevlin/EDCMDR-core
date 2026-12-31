@@ -4,6 +4,31 @@ Last updated: 20261230
 
 ---
 
+## Unreleased
+
+### Changed: a switch per gameplay loop, and Social
+- New switches Exobiology, Exploration, Mining, Trade and Social. Every statistics section is under one switch (spec `statistics_groups`): each loop's own sections, its missions and its since-login figures under the loop; Deaths under CMDR PII; Bank_Account under Fleet; FLEETCARRIER under Fleet carrier; Squadron under Squadron; Crafting and Material_Trader_Stats under Engineering; Social under Social; NPC crew, multicrew and other missions under Statistics. `LABELS` and `HELP` name and describe them.
+- Prefs from before, in `settings.json` or as flat keys, give each new loop switch the Statistics switch and delay; Social starts off (`sharing.upgrade()`, `from_flat()`).
+
+### Added: journal counts by loop, and Social
+- Missions are counted by the loop the mission's name belongs to, in `Missions_Combat`, `Missions_Crime`, `Missions_Exploration`, `Missions_Mining` and `Missions_Trade`; missions of no loop stay in `Missions`.
+- An interdiction followed within 90 seconds by `CommitCrime` of type interdiction was a crime: it is left out of `Interdictions` and counted under `Crimes_Committed`.
+- `Deaths_In_Combat` in Deaths: deaths with a killer named.
+- New section `Social`: `PvP_Kills`, `Commanders_Interdicted` and `Interdicted_By_Commanders` (each commander once a UTC day); `Wing_Minutes`, `Wing_Sessions` and `Wingmates`, and `Crew_Minutes`, `Crew_Sessions` and `Crewmates` (a wing or multicrew counts when it holds two five-minute spans with something done in them; turning in missions alone is not); `Friends_Kept` (on the list two weeks or more). Counts only: names are used to count each commander once and are not kept or sent.
+
+### Added: since login
+- Sections `Since_Login_Combat`, `_Crime`, `_Exploration`, `_Exobiology`, `_Mining` and `_Trade`: what happened since the latest LoadGame, with its time in `Login_Time` (`tally.Since`). The server confirms them against Frontier's copy of the journal.
+
+### Changed: when the publisher pushes
+- A category goes out when it changes, at most every ten minutes (was one), and at once 45 seconds after login and at logout (`presence_of(fid)` in_game).
+- `confirm` is pushed once at start when a reply asks, three minutes after login, and five and twenty minutes after logout, whether or not a reply asked.
+
+### Added: live
+- For a verified commander sharing CMDR PII or a fleet carrier, the publisher pushes `live` with `frontier_token(fid)` at login, every ten minutes in game and once after logout; the server reads Frontier's live profile and fleet carrier with it. `snapshot()` gives each commander's last result as `live`.
+- Spec synced from the server.
+
+---
+
 ## Released in 20261230
 
 ### Changed: sharing by switch, and Financial

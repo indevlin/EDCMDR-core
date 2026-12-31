@@ -20,24 +20,31 @@ UNDELAYED = frozenset(f for f, cats in SPEC['share_categories'].items() if set(c
 #: What each switch is called, for any host's settings; SHAREABLE is in alphabetical order of these.
 LABELS = {
     'armory': 'Armory', 'cmdr': 'CMDR PII', 'portrait': 'Codex portrait', 'combat': 'Combat', 'crime': 'Crime',
-    'engineering': 'Engineering', 'fleet': 'Fleet', 'fleet_carrier': 'Fleet carrier', 'squadron': 'Squadron',
-    'squadron_carrier': 'Squadron carrier', 'statistics': 'Statistics', 'presence': 'Show when I am in game',
+    'engineering': 'Engineering', 'exobiology': 'Exobiology', 'exploration': 'Exploration', 'fleet': 'Fleet',
+    'fleet_carrier': 'Fleet carrier', 'mining': 'Mining', 'social': 'Social', 'squadron': 'Squadron',
+    'squadron_carrier': 'Squadron carrier', 'statistics': 'Statistics', 'trade': 'Trade',
+    'presence': 'Show when I am in game',
     'financial': 'Financial', 'events': 'EDCMDR Competition',
 }
 
 #: What each switch shares, for a host's tooltips.
 HELP = {
     'armory': 'Suits, weapons and loadouts.',
-    'cmdr': 'Location and where ships are kept, Powerplay, and ranks and reputation.',
+    'cmdr': 'Location and where ships are kept, Powerplay, ranks and reputation, and deaths.',
     'portrait': 'Your codex portrait.',
-    'combat': 'Combat statistics: bounties and bonds, Thargoids, CQC, kills by ship type and interdictions.',
-    'crime': 'Crime statistics: fines and bounties, crimes by kind, and smuggling.',
-    'engineering': 'Engineers unlocked and their ranks.',
-    'fleet': 'Ships and their fittings.',
-    'fleet_carrier': 'Your fleet carrier, its bank included.',
-    'squadron': 'Your squadron and your rank in it.',
+    'combat': 'Bounties and bonds, Thargoids, CQC, kills by ship type, interdictions and combat missions.',
+    'crime': 'Fines and bounties, crimes by kind, smuggling and crime missions.',
+    'engineering': 'Engineers unlocked and their ranks, crafting and material trading.',
+    'exobiology': 'Species analysed, first logged and organic data sold.',
+    'exploration': 'Systems visited, distance travelled, discoveries and exploration missions.',
+    'fleet': 'Ships and their fittings, and bank account counts.',
+    'fleet_carrier': 'Your fleet carrier, its bank included, and its statistics.',
+    'mining': 'Mining figures and mining missions.',
+    'social': 'Play with other commanders, as counts only: time in wings and multicrew, friends kept, and PvP.',
+    'squadron': 'Your squadron, your rank in it, and your squadron statistics.',
     'squadron_carrier': 'The squadron carrier you manage, its bank included.',
-    'statistics': 'Exploration, discoveries, trade, mining, exobiology, missions, deaths and the rest of your statistics.',
+    'statistics': 'Crew, multicrew, other missions, and the rest of your statistics.',
+    'trade': 'Trading, passengers, search and rescue, and trade missions.',
     'presence': 'Whether you are in game now.',
 }
 
@@ -76,7 +83,8 @@ def to_flat(prefs: dict) -> dict:
 def from_flat(flat: dict) -> dict:
     """Prefs from to_flat()'s keys, with the rules every host applies: presence is a switch and a flag,
     undelayed switches have no delay, unknown delays become none. Keys from before the switches (Share_<category>,
-    Wealth, no Financial) are read through sharing.upgrade()."""
+    Wealth, no Financial) are read through sharing.upgrade(); a loop split out of statistics (shares_v2) with no
+    key of its own follows Share_statistics."""
     if 'Financial' not in flat and any(k.startswith('Share_') for k in flat):
         old = {'share': {}, 'delay': {}, 'name_history': bool(flat.get('NameHistory', False)),
                'events': bool(flat.get('SquadEvents', True))}
@@ -104,6 +112,9 @@ def from_flat(flat: dict) -> dict:
     p['financial'] = bool(flat.get('Financial', False))
     p['name_history'] = bool(flat.get('NameHistory', False))
     p['events'] = bool(flat.get('SquadEvents', True))
+    for c in SPEC['shares_v2']:
+        if f'Share_{c}' not in flat:
+            p['share'][c], p['delay'][c] = p['share']['statistics'], p['delay']['statistics']
     return p
 
 
