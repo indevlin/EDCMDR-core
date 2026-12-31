@@ -197,9 +197,18 @@ class TestSharing(unittest.TestCase):
                                'Exploration': {'Systems_Visited': 5}})
         got = sharing.strip('statistics', st, self.prefs('crime', financial=True))
         self.assertEqual(got, {'Crime': {'Fines': 1}, 'Crimes_Committed': {'onFoot_murder': 2}})
-        self.assertNotIn('Bank_Account', sharing.strip('statistics', st, self.prefs('statistics', financial=True)))
-        self.assertEqual(sharing.strip('statistics', st, self.prefs('fleet', financial=True))['Bank_Account'],
+        self.assertEqual(sharing.strip('statistics', st, self.prefs('statistics', financial=True))['Bank_Account'],
                          {'Current_Wealth': 100})
+        bank = {'Bank_Account': {'Current_Wealth': 100, 'Owned_Ship_Count': 3, 'Spent_On_Ships': 9, 'Suits_Owned': 2,
+                                 'Spent_On_Suits': 5, 'MercCoins_Current': 1, 'Premium_Stock_Bought': 27,
+                                 'Spent_On_Premium_Stock': 115750000}}
+        self.assertEqual(sharing.strip('statistics', bank, self.prefs('fleet'))['Bank_Account'], {'Owned_Ship_Count': 3})
+        self.assertEqual(sharing.strip('statistics', bank, self.prefs('armory', financial=True))['Bank_Account'],
+                         {'Suits_Owned': 2, 'Spent_On_Suits': 5})
+        every = sharing.strip('statistics', bank, self.prefs('statistics', 'fleet', 'armory', financial=True))
+        self.assertNotIn('Premium_Stock_Bought', every['Bank_Account'], 'real-money purchases are never sent')
+        self.assertNotIn('Spent_On_Premium_Stock', every['Bank_Account'])
+        self.assertEqual(sharing.group('Bank_Account', 'MercCoins_Current'), 'statistics')
         self.assertEqual(sharing.group('Deaths'), 'cmdr')
         self.assertEqual(sharing.group('Missions_Trade'), 'trade')
         self.assertEqual(sharing.group('Social'), 'social')
@@ -227,7 +236,8 @@ class TestSharing(unittest.TestCase):
         self.assertEqual(got['carriers'], [{'type': 'SquadronCarrier', 'balance': 2}], 'balance kept without financial')
         p = self.prefs('cmdr')
         self.assertTrue(all(sharing.shared(p, c) for c in ('location', 'ranks', 'powerplay', 'statistics')))
-        self.assertFalse(sharing.shared(self.prefs('armory'), 'statistics'))
+        self.assertTrue(sharing.shared(self.prefs('armory'), 'statistics'), 'suits and weapons owned')
+        self.assertFalse(sharing.shared(self.prefs('portrait'), 'statistics'))
         self.assertTrue(sharing.shared(p, 'identity'))
 
 
@@ -843,7 +853,7 @@ class TestPublisher(Served):
     def test_live_while_playing_when_sharing_what_it_serves(self):
         h, r = self.squad_host()
         now = time.time()
-        r.in_game = True
+        r.in_game, r.marks = True, {'live': 'as at login'}
         p = h.settings.prefs('F9')
         p['share'].update(cmdr=False, fleet_carrier=False)
         h._live('F9', r, keys.commander_key('F9'), p, now)
@@ -851,9 +861,32 @@ class TestPublisher(Served):
         p['share']['fleet_carrier'] = True
         h._live('F9', r, keys.commander_key('F9'), p, now)
         self.assertEqual(self.kinds().count('live'), 1)
-        self.assertEqual(r.live_next, now + 600)
+        self.assertEqual(r.live_next, now + 1800)
         h._live('F9', r, keys.commander_key('F9'), p, now + 10)
-        self.assertEqual(self.kinds().count('live'), 1, 'every ten minutes')
+        self.assertEqual(self.kinds().count('live'), 1, 'not again so soon')
+        r.marks['live'] = 'the carrier jumped'
+        h._live('F9', r, keys.commander_key('F9'), p, now + 300)
+        self.assertEqual(self.kinds().count('live'), 1, 'changed, but within ten minutes of the last read')
+        h._live('F9', r, keys.commander_key('F9'), p, now + 600)
+        self.assertEqual(self.kinds().count('live'), 2, 'changed: read again')
+
+    def test_confirm_in_play_only_when_since_login_figures_changed(self):
+        h, r = self.squad_host()
+        now = time.time()
+        r.in_game, r.confirm_at, r.confirm_next = True, [], 0.0
+        r.marks = {'since': None}
+        h._confirm('F9', r, keys.commander_key('F9'), now)
+        self.assertNotIn('confirm', self.kinds(), 'nothing since login')
+        r.marks = {'since': 'a'}
+        h._confirm('F9', r, keys.commander_key('F9'), now)
+        self.assertEqual(self.kinds().count('confirm'), 1)
+        h._confirm('F9', r, keys.commander_key('F9'), now + 1000)
+        self.assertEqual(self.kinds().count('confirm'), 1, 'unchanged since the last check')
+        r.marks = {'since': 'b'}
+        h._confirm('F9', r, keys.commander_key('F9'), now + 600)
+        self.assertEqual(self.kinds().count('confirm'), 1, 'changed, but within fifteen minutes')
+        h._confirm('F9', r, keys.commander_key('F9'), now + 1000)
+        self.assertEqual(self.kinds().count('confirm'), 2)
 
     def test_confirm_refusals(self):
         h, r = self.squad_host()

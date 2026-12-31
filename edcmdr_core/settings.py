@@ -29,7 +29,7 @@ LABELS = {
 
 #: What each switch shares, for a host's tooltips.
 HELP = {
-    'armory': 'Suits, weapons and loadouts.',
+    'armory': 'Suits, weapons and loadouts, how many you own and what you spent on them.',
     'cmdr': 'Location and where ships are kept, Powerplay, ranks and reputation, and deaths.',
     'portrait': 'Your codex portrait.',
     'combat': 'Bounties and bonds, Thargoids, CQC, kills by ship type, interdictions and combat missions.',
@@ -37,13 +37,13 @@ HELP = {
     'engineering': 'Engineers unlocked and their ranks, crafting and material trading.',
     'exobiology': 'Species analysed, first logged and organic data sold.',
     'exploration': 'Systems visited, distance travelled, discoveries and exploration missions.',
-    'fleet': 'Ships and their fittings, and bank account counts.',
+    'fleet': 'Ships and their fittings, and what they cost you: ships owned, insurance claims and spending on them.',
     'fleet_carrier': 'Your fleet carrier, its bank included, and its statistics.',
     'mining': 'Mining figures and mining missions.',
     'social': 'Play with other commanders, as counts only: time in wings and multicrew, friends kept, and PvP.',
     'squadron': 'Your squadron, your rank in it, and your squadron statistics.',
     'squadron_carrier': 'The squadron carrier you manage, its bank included.',
-    'statistics': 'Crew, multicrew, other missions, and the rest of your statistics.',
+    'statistics': 'Wealth, MercCoins, crew, multicrew, other missions, and the rest of your statistics.',
     'trade': 'Trading, passengers, search and rescue, and trade missions.',
     'presence': 'Whether you are in game now.',
 }

@@ -2,8 +2,10 @@
 
 share_categories names the categories each switch covers; a category is shared when any of its switches is on.
 statistics_groups puts statistics sections under the switches of their loops (combat, crime, exploration, exobiology,
-mining, trade), CMDR PII (Deaths), fleet (Bank_Account), the carriers, squadron, engineering and social; every other
-section is under statistics.
+mining, trade), CMDR PII (Deaths), the fleet carrier, squadron, engineering and social; every other section is under
+statistics. statistics_key_groups puts single figures elsewhere: Bank_Account's ships and their upkeep under fleet,
+its suits and weapons under armory, the rest (wealth, MercCoins) under statistics. statistics_omit figures (premium
+stock: real-money purchases) are never sent.
 share_carriers names the switch each carrier type needs. Financial adds the credit figures of shared statistics
 (statistics_financial) and fleet (fleet_financial); carriers are shared whole, balances included.
 
@@ -22,6 +24,8 @@ _FIN = SPEC['statistics_financial']
 _FIN_RE = re.compile(_FIN['match'], re.I)
 _FIN_EXCEPT = frozenset(_FIN['except'])
 _GROUP = {s: g for g, secs in SPEC['statistics_groups'].items() for s in secs}
+_KEY_GROUP = {(s, k): g for s, groups in SPEC['statistics_key_groups'].items() for g, ks in groups.items() for k in ks}
+OMIT = frozenset(SPEC['statistics_omit'])
 _SWITCHES: dict[str, list[str]] = {}
 for _f, _cats in SPEC['share_categories'].items():
     for _c in _cats:
@@ -85,8 +89,17 @@ def shared(prefs: dict, cat: str) -> bool:
     return any(prefs['share'].get(f) for f in switches(cat))
 
 
-def group(section: str) -> str:
+def group(section: str, key: str | None = None) -> str:
+    """The switch a statistics section, or one of its figures (statistics_key_groups), is under."""
+    if key is not None and (section, key) in _KEY_GROUP:
+        return _KEY_GROUP[(section, key)]
     return _GROUP.get(section, 'statistics')
+
+
+def omit(data: dict) -> dict:
+    """Statistics without the figures never sent or kept (statistics_omit)."""
+    return {s: {k: v for k, v in keys.items() if f'{s}.{k}' not in OMIT} if isinstance(keys, dict) else keys
+            for s, keys in data.items()}
 
 
 def financial(section: str, key: str) -> bool:
@@ -99,9 +112,10 @@ def strip(cat: str, data: dict, prefs: dict) -> dict:
     if cat == 'statistics':
         out = {}
         for section, keys in data.items():
-            if not isinstance(keys, dict) or not prefs['share'].get(group(section)):
+            if not isinstance(keys, dict):
                 continue
-            kept = {k: v for k, v in keys.items() if fin or not financial(section, k)}
+            kept = {k: v for k, v in keys.items() if f'{section}.{k}' not in OMIT
+                    and prefs['share'].get(group(section, k)) and (fin or not financial(section, k))}
             if kept:
                 out[section] = kept
         return out

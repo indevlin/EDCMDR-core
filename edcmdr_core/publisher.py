@@ -11,15 +11,18 @@ one is open or settling and frontier_token(fid) gives a token, has the server re
 calls.
 
 Cadence: a category goes out when it changes, at most every DEBOUNCE seconds, and at once LOGIN_SETTLE seconds after
-the game is loaded and when it is left (presence_of(fid) in_game: login and logout).
+the game is loaded and when it is left (presence_of(fid) in_game: login and logout). What the journal shows is on
+the site within minutes; what Frontier confirms follows on a schedule that keeps its reads few.
 
 Confirmation: the engine pushes confirm with frontier_token(fid) and the server checks the figures it holds against
-Frontier's journal: once at start when a reply carries confirm, CONFIRM_LOGIN seconds after a login, and
-CONFIRM_LOGOUT seconds after a logout (Frontier's copy comes in late). snapshot() gives confirmed and confirm_note.
+Frontier's journal: once at start when a reply carries confirm, CONFIRM_LOGIN seconds after a login, every
+CONFIRM_PLAY in game while the since-login figures have changed since the last check, and CONFIRM_LOGOUT seconds
+after a logout (Frontier's copy comes in late). snapshot() gives confirmed and confirm_note.
 
 Live: for a verified commander sharing CMDR PII or a fleet carrier, the engine pushes live with frontier_token(fid)
-at login, every LIVE_EVERY in game, and once after logout; the server reads Frontier's live profile and fleet
-carrier with it (Live.php).
+at login, when the journal shows the carrier or the ranks changed (no sooner than LIVE_GAP after the last), every
+LIVE_EVERY in game regardless, and once after logout; the server reads Frontier's live profile and fleet carrier
+with it (Live.php).
 
 One sign-in: with auto_verify on (the default), an enrolled commander who is not verified yet is verified
 with frontier_token(fid), the host's own Frontier sign-in, with no browser (verify-finish, direct).
@@ -52,7 +55,7 @@ class View(Protocol):
     def categories(self) -> dict: ...
 
 TICK = 1.0
-DEBOUNCE = 600
+DEBOUNCE = 120
 LOGIN_SETTLE = 45
 PRESENCE_EVERY = 120
 HELLO_EVERY = 6 * 3600
@@ -69,7 +72,9 @@ CONFIRM_EVERY = 1800
 #: Seconds after a login, and after a logout, at which figures are confirmed.
 CONFIRM_LOGIN = (180,)
 CONFIRM_LOGOUT = (300, 1200)
-LIVE_EVERY = 600
+CONFIRM_PLAY = 900
+LIVE_GAP = 600
+LIVE_EVERY = 1800
 LIVE_AFTER_LOGOUT = 120
 #: Switches whose data the live push serves.
 LIVE_SWITCHES = ('cmdr', 'fleet_carrier')
@@ -122,6 +127,12 @@ class Runtime:
         self.push_at = 0.0
         self.live_next = 0.0
         self.live: dict | None = None
+        #: Digests of what was last sent: since-login figures, and carrier and ranks (what live reads).
+        self.marks: dict[str, str] = {}
+        self.confirmed_mark: str | None = None
+        self.confirm_play_next = 0.0
+        self.live_mark: str | None = None
+        self.live_last = 0.0
 
     def note(self, j: dict) -> dict:
         """Take verified and leader_of from a reply that carries them."""
@@ -491,6 +502,9 @@ class Publisher:
     def _confirm(self, fid: str, r: Runtime, key, now: float) -> None:
         """At a time set for it (start, after login, after logout), hand the server a Frontier token to check the
         figures it has against Frontier's journal; the one at start only when a reply asked."""
+        if r.in_game and now >= r.confirm_play_next and r.marks.get('since') not in (None, r.confirmed_mark) \
+                and not any(t[0] <= now + CONFIRM_PLAY for t in r.confirm_at):
+            r.confirm_at.append((now, True))
         due = [t for t in r.confirm_at if t[0] <= now]
         if not r.verified or not due or now < r.confirm_next:
             return
@@ -503,7 +517,9 @@ class Publisher:
             r.confirm_next = now + 600
             return
         try:
+            mark = r.marks.get('since')
             j = r.note(self.client.push(key, fid, 'confirm', {'access_token': token}))
+            r.confirmed_mark, r.confirm_play_next = mark, now + CONFIRM_PLAY
             r.confirm_at = [t for t in r.confirm_at if t[0] > now]
             r.confirm_note = None
             r.confirm_next = now + 60
@@ -531,9 +547,14 @@ class Publisher:
             log.warning('confirm: %s', describe(e))
 
     def _live(self, fid: str, r: Runtime, key, prefs: dict, now: float) -> None:
-        """Have the server read Frontier's live profile and fleet carrier: at login, every LIVE_EVERY in game, and
-        once after logout."""
-        if not r.verified or now < r.live_next or not any(prefs['share'].get(f) for f in LIVE_SWITCHES):
+        """Have the server read Frontier's live profile and fleet carrier: at login, when the journal shows the carrier
+        or ranks changed (LIVE_GAP apart), every LIVE_EVERY in game, and once after logout."""
+        if not r.verified or not any(prefs['share'].get(f) for f in LIVE_SWITCHES):
+            return
+        changed = r.in_game and r.live_mark is not None and r.marks.get('live') != r.live_mark
+        if changed and now >= r.live_last + LIVE_GAP:
+            r.live_next = min(r.live_next, now)
+        if now < r.live_next:
             return
         if not r.in_game and r.live_next == 0.0:
             return
@@ -542,6 +563,7 @@ class Publisher:
             r.live_next = now + LIVE_EVERY
             return
         try:
+            r.live_mark, r.live_last = r.marks.get('live'), now
             j = r.note(self.client.push(key, fid, 'live', {'access_token': token}))
             r.live = {'at': now, **{k: j.get(k) for k in ('ranks', 'carrier') if k in j}}
             r.live_next = now + LIVE_EVERY if r.in_game else float('inf')
@@ -775,7 +797,13 @@ class Publisher:
         if edge:
             r.push_at = 0.0
         cats = {}
-        for cat, data in c.categories().items():
+        got = c.categories()
+        since = set(SPEC['statistics_since_login'])
+        now_since = {k: v for k, v in (got.get('statistics') or {}).items() if k in since}
+        r.marks = {'since': digest(now_since) if now_since else None,
+                   'live': digest([(got.get('ranks') or {}).get('rank'),
+                                   [k for k in (got.get('carriers') or {}).get('carriers', []) if k.get('type') == 'FleetCarrier']])}
+        for cat, data in got.items():
             if cat not in SPEC['snapshot_categories'] or not sharing.shared(prefs, cat):
                 continue
             data = sharing.strip(cat, data, prefs)
