@@ -4,12 +4,17 @@ Last updated: 20261231
 
 ---
 
-## Released in 20261231
+## Unreleased
+
+### Removed: Closest to Sol
+- `Travel` carries only `Furthest_From_Sol`: Frontier does not record how close a commander gets to the star itself, so `Closest_To_Sol` is no longer worked out or sent (the spec's `statistics_omit`). `sol.Reach` keeps the furthest only.
 
 ### Added: journal read status and a read after logout
 - The journal is read once more five minutes after a logout (`event-sync` with `after_logout`), so a run shows in Squad Goals and contests without waiting out the half hour.
 - `snapshot()` carries each commander's `journal` (last read, next read, last failure and why) from the `events` reply; `journal_line()` words it for hosts. After a failed read the events are read again at once to bring the reason back.
 - Notes now say the sign-in is for having the journal read, for Squad Goals and contests.
+
+## Released in 20261231
 
 ### Changed: a switch per gameplay loop, and Social
 - New switches Exobiology, Exploration, Mining, Trade and Social. Every statistics section is under one switch (spec `statistics_groups`): each loop's own sections, its missions and its since-login figures under the loop; Deaths under CMDR PII; Bank_Account split by figure (spec `statistics_key_groups`: ships and their upkeep under Fleet, suits and weapons, upgraded ones from Pioneer Supplies included, under Armory, wealth and MercCoins under Statistics); FLEETCARRIER under Fleet carrier; Squadron under Squadron; Crafting and Material_Trader_Stats under Engineering; Social under Social; NPC crew, multicrew and other missions under Statistics. `LABELS` and `HELP` name and describe them.

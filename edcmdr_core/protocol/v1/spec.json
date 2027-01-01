@@ -32,6 +32,7 @@
     "engineering": ["Crafting", "Material_Trader_Stats"],
     "social": ["Social"]
   },
+  "statistics_omit": ["Travel.Closest_To_Sol"],
   "statistics_key_groups": {
     "Bank_Account": {
       "fleet": ["Spent_On_Ships", "Spent_On_Outfitting", "Spent_On_Repairs", "Spent_On_Fuel", "Spent_On_Ammo_Consumables",
@@ -88,7 +89,7 @@
   "statistics_may_fall": [
     "Bank_Account.Current_Wealth", "Bank_Account.Owned_Ship_Count", "Bank_Account.Suits_Owned",
     "Bank_Account.Weapons_Owned", "Bank_Account.MercCoins_Current", "Crime.Notoriety", "Crime.Fines",
-    "Trading.Average_Profit", "Smuggling.Average_Profit", "Travel.Closest_To_Sol",
+    "Trading.Average_Profit", "Smuggling.Average_Profit",
     "Interdictions.*", "Missions.*", "Discoveries.*", "Deaths.*", "Crimes_Committed.*", "Kills.*",
     "Missions_Combat.*", "Missions_Crime.*", "Missions_Exploration.*", "Missions_Mining.*", "Missions_Trade.*",
     "Social.*", "Since_Login_Combat.*", "Since_Login_Crime.*", "Since_Login_Exploration.*",

@@ -24,6 +24,8 @@ _FIN = SPEC['statistics_financial']
 _FIN_RE = re.compile(_FIN['match'], re.I)
 _FIN_EXCEPT = frozenset(_FIN['except'])
 _GROUP = {s: g for g, secs in SPEC['statistics_groups'].items() for s in secs}
+#: Figures never sent: Travel.Closest_To_Sol (Frontier does not record how close a commander gets to the star).
+OMIT = frozenset(SPEC.get('statistics_omit', []))
 _KEY_GROUP = {(s, k): g for s, groups in SPEC['statistics_key_groups'].items() for g, ks in groups.items() for k in ks}
 _SWITCHES: dict[str, list[str]] = {}
 for _f, _cats in SPEC['share_categories'].items():
@@ -108,7 +110,8 @@ def strip(cat: str, data: dict, prefs: dict) -> dict:
             if not isinstance(keys, dict):
                 continue
             kept = {k: v for k, v in keys.items()
-                    if prefs['share'].get(group(section, k)) and (fin or not financial(section, k))}
+                    if f'{section}.{k}' not in OMIT
+                    and prefs['share'].get(group(section, k)) and (fin or not financial(section, k))}
             if kept:
                 out[section] = kept
         return out
