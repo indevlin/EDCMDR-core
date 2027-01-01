@@ -22,7 +22,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey 
 
 from edcmdr_core import keys, proto, spec  # noqa: E402
 from edcmdr_core.proto import Client, ProtoError  # noqa: E402
-from edcmdr_core.publisher import Publisher, digest  # noqa: E402
+from edcmdr_core.publisher import Publisher, digest, journal_line  # noqa: E402
 from edcmdr_core.settings import Settings  # noqa: E402
 from edcmdr_core.single import PublisherLock  # noqa: E402
 from edcmdr_core.state import EVENTS, Commander  # noqa: E402
@@ -508,6 +508,7 @@ class Fake(BaseHTTPRequestHandler):
     log: list = []
     events: dict = {}
     more: list = []
+    sync_fail: dict = {}
     confirm: dict = {}
     confirm_due = False
 
@@ -549,6 +550,8 @@ class Fake(BaseHTTPRequestHandler):
         if env['kind'] == 'events':
             return self._reply({'ok': True, 're': re_, 'verified': True, **Fake.events})
         if env['kind'] == 'event-sync':
+            if Fake.sync_fail:
+                return self._reply({'ok': False, 're': re_, **Fake.sync_fail}, Fake.sync_fail.get('status', 400))
             return self._reply({'ok': True, 're': re_, 'synced': True, 'more': Fake.more.pop(0) if Fake.more else False})
         if env['kind'] == 'confirm':
             if 'code' in Fake.confirm:
@@ -586,6 +589,7 @@ class Served(unittest.TestCase):
         Fake.confirm = {}
         Fake.confirm_due = False
         Fake.more = []
+        Fake.sync_fail = {}
 
     def client(self, name='TestHost'):
         return Client(name, '20261127', BUILD, self.base)
@@ -788,6 +792,48 @@ class TestPublisher(Served):
         n = len(Fake.log)
         h.tick()
         self.assertEqual(len(Fake.log), n, 'paced')
+
+    def test_read_after_logout(self):
+        h, r = self.squad_host()
+        Fake.events = {'sync': True, 'events': [], 'journal': {'read_at': 1, 'next_at': None, 'failed_at': None, 'error': None}}
+        playing = {'in_game': True}
+        h.presence_of = lambda fid: dict(playing)
+        r.in_game = True
+        h.tick()
+        self.assertEqual(self.kinds()[-3:], ['events', 'event-sync', 'events'])
+        n = len(Fake.log)
+        playing['in_game'] = False
+        h.tick()
+        self.assertNotIn('event-sync', self.kinds()[n:], 'not at once')
+        self.assertGreater(r.sync_logout_at, time.time() + 250)
+        r.sync_logout_at = time.time() - 1
+        h.tick()
+        self.assertEqual(Fake.log[-2]['kind'], 'event-sync')
+        self.assertEqual(Fake.log[-2]['body'], {'access_token': 'host-token', 'after_logout': True})
+        self.assertEqual(r.sync_logout_at, 0.0, 'once')
+
+    def test_journal_line(self):
+        now = 1_800_000_000
+        hm = lambda t: time.strftime('%H:%M', time.localtime(t))
+        base = {'events': {'sync': True}, 'events_note': None}
+        self.assertIsNone(journal_line({'events': {'sync': False}}, now))
+        self.assertEqual(journal_line(base, now), 'Journal not read yet')
+        j = {'read_at': now - 600, 'next_at': now + 1200, 'failed_at': None, 'error': None}
+        self.assertEqual(journal_line({**base, 'journal': j}, now), f'Journal read at {hm(now - 600)}, next at {hm(now + 1200)}')
+        j = {**j, 'failed_at': now - 60, 'error': "Frontier's Companion service did not return the journal (HTTP 503)."}
+        self.assertEqual(journal_line({**base, 'journal': j}, now),
+                         f"Journal read failed at {hm(now - 60)}: Frontier's Companion service did not return the journal (HTTP 503).")
+        self.assertEqual(journal_line({**base, 'journal': j, 'events_note': 'Sign in'}, now), 'Sign in')
+        self.assertEqual(journal_line({'events': {'reconfirm': True}, 'events_note': 'Sign in'}, now), 'Sign in')
+
+    def test_failed_read_brings_the_reason_back(self):
+        h, r = self.squad_host()
+        Fake.events = {'sync': True, 'events': []}
+        Fake.sync_fail = {'code': 'upstream', 'message': 'HTTP 503', 'status': 424}
+        h.tick()
+        self.assertEqual(self.kinds()[-2:], ['events', 'event-sync'])
+        self.assertLessEqual(r.events_next, time.time() + 5, 'events read again soon for the reason')
+        self.assertGreater(r.sync_next, time.time() + 500)
 
     def test_no_token_no_sync(self):
         h, r = self.squad_host(token=None)

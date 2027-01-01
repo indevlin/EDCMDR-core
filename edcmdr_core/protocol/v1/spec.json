@@ -125,7 +125,8 @@
     "pool_max": 10000000000000,
     "membership_days": 45,
     "sync_days": 4,
-    "sync_gap_s": 1800
+    "sync_gap_s": 1800,
+    "sync_logout_gap_s": 300
   },
   "codes": {
     "json": 400, "envelope": 400, "key": 400, "fid": 400, "kind": 400, "body": 400,

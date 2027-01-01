@@ -7,8 +7,9 @@ methods and listens through on_change; nothing here imports Qt.
 
 Squad Goals: for a verified commander taking part, the engine reads their events every EVENTS_EVERY and, while
 one is open or settling and frontier_token(fid) gives a token, has the server read Frontier's journal
-(event-sync). events_of(fid) is the last reply; event_admin() and event_join() are the leader's and an invitee's
-calls.
+(event-sync) every SYNC_EVERY, and once more SYNC_AFTER_LOGOUT after a logout. events_of(fid) is the last reply;
+event_admin() and event_join() are the leader's and an invitee's calls. journal_line() words where the reads stand
+(the last, the next, or why the last failed) for hosts to show.
 
 Cadence: a category goes out when it changes, at most every DEBOUNCE seconds, and at once LOGIN_SETTLE seconds after
 the game is loaded and when it is left (presence_of(fid) in_game: login and logout). What the journal shows is on
@@ -67,6 +68,8 @@ BACKOFF_MIN, BACKOFF_MAX = 30, 900
 EVENTS_EVERY = 900
 AUTO_VERIFY_EVERY = 6 * 3600
 SYNC_EVERY = int(SPEC.get('event_limits', {}).get('sync_gap_s', 1800))
+#: Seconds after a logout at which the journal is read once more (event-sync with after_logout).
+SYNC_AFTER_LOGOUT = int(SPEC.get('event_limits', {}).get('sync_logout_gap_s', 300))
 #: Seconds between confirm pushes when the server gives no wait.
 CONFIRM_EVERY = 1800
 #: Seconds after a login, and after a logout, at which figures are confirmed.
@@ -78,6 +81,24 @@ LIVE_EVERY = 1800
 LIVE_AFTER_LOGOUT = 120
 #: Switches whose data the live push serves.
 LIVE_SWITCHES = ('cmdr', 'fleet_carrier')
+
+
+def journal_line(c: dict, now: float | None = None) -> str | None:
+    """One line on a commander's journal reads from snapshot(), for hosts to show; None while nothing needs them."""
+    if c.get('events_note'):
+        return c['events_note']
+    if not (c.get('events') or {}).get('sync'):
+        return None
+    j = c.get('journal') or {}
+    hm = lambda t: time.strftime('%H:%M', time.localtime(t))
+    now = time.time() if now is None else now
+    read, failed = j.get('read_at'), j.get('failed_at')
+    if failed and j.get('error') and (not read or failed >= read):
+        return f"Journal read failed at {hm(failed)}: {j['error']}"
+    if not read:
+        return 'Journal not read yet'
+    nxt = j.get('next_at')
+    return f"Journal read at {hm(read)}" + (f", next at {hm(nxt)}" if nxt and nxt > now else ', next due now')
 
 
 def digest(v) -> str:
@@ -116,6 +137,8 @@ class Runtime:
         self.sync_more = False
         self.sync_note: str | None = None
         self.sync_at = 0.0
+        #: When to read the journal once after a logout; 0 for none.
+        self.sync_logout_at = 0.0
         self.auto_verify_next = 0.0
         self.confirm_due = False
         self.confirm_next = 0.0
@@ -454,7 +477,7 @@ class Publisher:
     def _read_events(self, fid: str, r: Runtime, key, now: float) -> dict:
         j = r.note(self.client.push(key, fid, 'events', {}))
         r.events = {k: j.get(k) for k in ('member_of', 'leads', 'reconfirm', 'taking_part', 'sync', 'events',
-                                         'webhook')}
+                                         'webhook', 'journal')}
         r.events_next = now + EVENTS_EVERY
         return j
 
@@ -468,14 +491,19 @@ class Publisher:
             if now >= r.events_next:
                 self._read_events(fid, r, key, now)
             ev = r.events or {}
-            if not (ev.get('sync') or ev.get('reconfirm')) or now < r.sync_next:
+            logout = bool(r.sync_logout_at) and now >= r.sync_logout_at
+            if not (ev.get('sync') or ev.get('reconfirm')) or (now < r.sync_next and not logout):
                 return
+            r.sync_logout_at = 0.0
             token = self.frontier_token(fid)
             if not token:
-                r.sync_note = 'Sign in to Frontier to count in Squad Goals.'
+                r.sync_note = 'Sign in to Frontier to have your journal read for Squad Goals and contests.'
                 r.sync_next = now + 600
                 return
-            j = self.client.push(key, fid, 'event-sync', {'access_token': token})
+            body = {'access_token': token}
+            if logout:
+                body['after_logout'] = True
+            j = self.client.push(key, fid, 'event-sync', body)
             r.sync_note, r.sync_at = None, now
             r.sync_more = bool(j.get('more'))
             r.sync_next = now + (5 if r.sync_more else SYNC_EVERY)
@@ -486,12 +514,18 @@ class Publisher:
                 wait = e.extra.get('retry_after')
                 r.sync_next = now + (wait if isinstance(wait, int) else SYNC_EVERY)
                 return
-            if e.code in ('net', 'reply', 'server', 'maintenance', 'upstream'):
+            if e.code == 'upstream' and e.extra.get('signin'):
+                r.sync_note = 'Frontier refused the sign-in: sign in to Frontier again to have your journal read.'
                 r.sync_next = now + 600
-                r.events_next = max(r.events_next, now + 600)
+                return
+            if e.code in ('net', 'reply', 'server', 'maintenance', 'upstream'):
+                # The server keeps why the read failed; the events reply brings it back.
+                r.sync_next = now + 600
+                r.events_next = min(r.events_next, now + 5)
+                log.warning('journal read: %s', describe(e))
                 return
             if e.code == 'frontier':
-                r.sync_note = 'Frontier refused the sign-in: sign in to Frontier again to count in Squad Goals.'
+                r.sync_note = 'Frontier refused the sign-in: sign in to Frontier again to have your journal read.'
             elif e.code == 'different-commander':
                 r.sync_note = 'The Frontier sign-in is for another commander.'
             else:
@@ -618,6 +652,7 @@ class Publisher:
                            'leader_of': r.leader_of, 'leader_squadron': r.leader_squadron,
                            'squadron_stale': r.sq_stale,
                            'events': r.events, 'events_note': r.sync_note,
+                           'journal': (r.events or {}).get('journal'),
                            'confirmed': r.confirmed, 'confirm_note': r.confirm_note, 'live': r.live,
                            'pub_id': r.pub_id, 'blocked': r.blocked, 'error': r.error, 'last_push': r.last_push,
                            'verify': r.verify_note[0] if r.verify_note and r.verify_note[1] > time.time() else None,
@@ -787,10 +822,12 @@ class Publisher:
             r.push_at = now + LOGIN_SETTLE
             r.confirm_at = [(now + s, True) for s in CONFIRM_LOGIN]
             r.live_next = now + LOGIN_SETTLE
+            r.sync_logout_at = 0.0
         else:
             r.push_at = now
             r.confirm_at = [(now + s, True) for s in CONFIRM_LOGOUT]
             r.live_next = now + LIVE_AFTER_LOGOUT
+            r.sync_logout_at = now + SYNC_AFTER_LOGOUT
 
     def _snapshot(self, c: View, r: Runtime, key, prefs: dict, now: float) -> None:
         edge = bool(r.push_at) and now >= r.push_at
